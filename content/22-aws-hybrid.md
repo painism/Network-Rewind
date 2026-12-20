@@ -13,9 +13,9 @@ labs:
 |---|---|---|
 | Đi qua | Internet | Đường riêng tới điểm kết nối của AWS |
 | Có ngay không | Có, dựng trong ngày | Không, phải chờ kéo đường |
-| Băng thông | Tới 1,25 Gbps mỗi tunnel. Loại large bandwidth tới 5 Gbps, chỉ dùng với Transit Gateway hoặc Cloud WAN | 1, 10, 100, 400 Gbps. Mức thấp hơn thì mua qua đối tác |
+| Băng thông | Tới 1,25 Gbps mỗi tunnel. Loại large bandwidth tới 5 Gbps, chỉ dùng với Transit Gateway hoặc Cloud WAN | 1, 10, 100, 400 Gbps. Mua qua đối tác (hosted) thì có các mức từ 50 Mbps tới 25 Gbps |
 | Độ trễ | Lên xuống theo Internet | Ổn định hơn |
-| Mã hoá | Có, IPsec | **Mặc định không**. Cần thì chạy VPN bên trong, hoặc MACsec nếu cổng hỗ trợ |
+| Mã hoá | Có, IPsec | **Mặc định không**. Cần mã hoá tới tận AWS thì chạy IPsec bên trong. MACsec chỉ mã hoá chặng tới điểm Direct Connect, và chỉ có trên dedicated connection 10, 100, 400 Gbps |
 
 Cách đi phổ biến: bắt đầu bằng VPN, khi traffic lớn hoặc cần ổn định thì thêm Direct Connect và giữ VPN làm dự phòng.
 
@@ -40,8 +40,8 @@ Mỗi kết nối VPN có **hai tunnel**, tới hai đầu khác nhau của AWS.
 [[hinh:aws-hybrid-vpn]]
 
 - **Định tuyến**: nên dùng BGP để tự chuyển khi một tunnel chết. Static cũng chạy, nhưng đừng trộn: đã dùng BGP thì không khai static được trên cùng kết nối.
-- **Chiều về**: AWS tự chọn một tunnel để gửi về phía bạn. Gói đi tunnel 1 mà trả lời về tunnel 2 thì FortiGate có thể bỏ vì asymmetric routing. Fortinet hướng dẫn chọn hẳn một tunnel chính bằng BGP: quảng bá route qua tunnel phụ với AS path dài hơn hoặc MED cao hơn, và ưu tiên cùng tunnel đó ở chiều đi.
-- **Chọn tunnel ưu tiên**: route cụ thể hơn thắng trước, rồi tới AS path, rồi tới MED.
+- **Chiều về**: AWS tự chọn một tunnel để gửi về phía bạn. Gói đi tunnel 1 mà trả lời về tunnel 2 thì FortiGate có thể bỏ vì asymmetric routing. Fortinet hướng dẫn chọn hẳn một tunnel chính bằng BGP: quảng bá route qua tunnel phụ với AS path dài hơn hoặc MED cao hơn, và ưu tiên cùng tunnel đó ở chiều đi. AWS thì khuyên để thiết bị **chấp nhận asymmetric routing** và không prepend. Chỉ ép tunnel chính khi thiết bị không chịu được asymmetric.
+- **Chọn tunnel ưu tiên**: AWS xét **tunnel còn sống** trước mọi thứ khác. Sau đó route cụ thể hơn thắng. Cùng prefix trên VGW thì Direct Connect (BGP) hơn VPN static, VPN static hơn VPN BGP. Giữa các VPN BGP thì so AS path, rồi MED.
 - **Chạy song song để cộng băng thông (ECMP)**: chỉ có với **transit gateway và BGP**. VGW không hỗ trợ.
 - **Ai bắt đầu**: mặc định phía bạn phải khởi tạo IKE. Tunnel không có traffic mà cũng không ai khởi tạo thì sẽ down, và đó không phải lỗi cấu hình.
 
@@ -49,9 +49,21 @@ Nguồn: [AWS: Site-to-Site VPN hoạt động thế nào](https://docs.aws.amaz
 
 ## MTU qua VPN
 
-VPN của AWS có MTU **1446** và MSS **1406**. Nó **không hỗ trợ Path MTU Discovery**, nên đừng trông vào việc hai đầu tự dò ra.
+VPN của AWS có MTU **tối đa 1446** và MSS **tối đa 1406**. Con số thật tuỳ thuật toán mã hoá và NAT-T:
 
-Vì vậy đặt MSS ngay trên thiết bị của bạn:
+| Mã hoá | NAT-T | MTU | MSS (IPv4) |
+|---|---|---|---|
+| AES-GCM-16 | tắt | 1446 | 1406 |
+| AES-GCM-16 | bật | 1438 | 1398 |
+| AES-CBC, SHA1 hoặc SHA2-256 | tắt | 1438 | 1398 |
+| AES-CBC, SHA1 hoặc SHA2-256 | bật | 1422 | 1382 |
+| AES-CBC, SHA2-384 | tắt hoặc bật | 1422 | 1382 |
+| AES-CBC, SHA2-512 | tắt | 1422 | 1382 |
+| AES-CBC, SHA2-512 | bật | 1406 | 1366 |
+
+Nó **không hỗ trợ Path MTU Discovery**, nên đừng trông vào việc hai đầu tự dò ra.
+
+Vì vậy đặt MSS ngay trên thiết bị của bạn. Ví dụ dưới dùng AES-GCM, không NAT-T. Trường hợp khác thì thay số theo bảng:
 
 ```
 ! Cisco IOS, trên interface tunnel
@@ -68,9 +80,9 @@ config firewall policy
 end
 ```
 
-Quên bước này thì gặp đúng lỗi "ping được, web treo". Cách chẩn đoán có ở bài Troubleshooting, kèm lab.
+Quên bước này thì gặp đúng lỗi "ping được, web treo". FortiOS từ 7.6.0 trở xuống tự hạ MSS cho traffic vào IPsec, từ 7.6.1 thì không, nên nâng cấp xong lỗi này có thể mới lộ ra. Cách chẩn đoán có ở bài Troubleshooting, kèm lab.
 
-Nguồn: [AWS: Site-to-Site VPN quotas](https://docs.aws.amazon.com/vpn/latest/s2svpn/vpn-limits.html), [Fortinet: Đặt TCP MSS](https://community.fortinet.com/fortigate-3/technical-tip-setting-tcp-mss-value-96548)
+Nguồn: [AWS: Site-to-Site VPN quotas](https://docs.aws.amazon.com/vpn/latest/s2svpn/vpn-limits.html), [AWS: Best practices cho customer gateway](https://docs.aws.amazon.com/vpn/latest/s2svpn/cgw-best-practice.html), [Fortinet: Đặt TCP MSS](https://community.fortinet.com/fortigate-3/technical-tip-setting-tcp-mss-value-96548)
 
 ## Nhiều VPC: peering hay Transit Gateway
 

@@ -21,7 +21,7 @@ Mọi object trong ADOM nằm trong một database, dùng chung cho các policy 
 
 Một số thao tác cần thận trọng:
 
-- Xoá một object đang được dùng: FMG cảnh báo và có nút *Where Used*. Nếu vẫn xoá, chỗ tham chiếu bị thay bằng object **none** (giá trị null), policy đó sẽ chặn traffic.
+- Xoá một object đang được dùng: FMG cảnh báo và có nút *Where Used*. Nếu vẫn xoá, chỗ tham chiếu bị thay bằng object **none** (giá trị null), traffic khớp policy đó sẽ bị chặn, trừ khi có policy khác rộng hơn cho qua (tr. 214).
 - *Find Unused Objects* và *Find Duplicate Objects* giúp dọn. Duplicate có thể gộp.
 - *Policy Check* chỉ khuyến nghị (trùng lặp, bị che, chồng lấn, mồ côi), không tự sửa.
 - *Install On* của từng policy cho phép dùng chung một package nhưng một số rule chỉ cài lên vài thiết bị.
@@ -76,7 +76,7 @@ Nguồn: FortiManager 7.2 Study Guide, tr. 80, 254–259.
 **HA của FMG**:
 
 - Tối đa 5 máy cùng model và firmware: một primary, tối đa 4 secondary. Mỗi máy có IP riêng, heartbeat chạy trên **TCP 5199**.
-- Hoạt động kiểu active-passive. Thay đổi chỉ làm trên primary và được đồng bộ sang secondary: cấu hình, device database, policy database. Cơ sở dữ liệu FortiGuard và log không đồng bộ, mỗi máy tự tải.
+- Hoạt động kiểu active-passive. Thay đổi chỉ làm trên primary và được đồng bộ sang secondary: cấu hình, device database, policy database. Vài thiết lập riêng, cơ sở dữ liệu FortiGuard và log không đồng bộ. Gói FortiGuard thì mỗi máy tự tải.
 - Secondary chỉ đọc. Muốn sửa phải làm ở primary.
 - **Manual failover**: primary chết thì bạn đổi tay một secondary lên primary và trỏ các secondary còn lại tới nó. Không cần khởi động lại.
 - **VRRP failover (tự động)**: cần virtual IP (VIP), interface gắn VIP, priority 1–253 (cao hơn làm primary), monitored IP. Mặc định dùng multicast, có thể chọn unicast. FortiGate trỏ tới VIP, không trỏ tới IP thật.

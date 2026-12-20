@@ -82,11 +82,11 @@ IPsec là giao thức tunnel hay dùng nhất cho overlay. IKE (UDP 500) lo bắ
 
 **Overlay stickiness**
 
-Spoke-to-spoke mặc định đi qua hub, và hub có thể đẩy chéo sang overlay của ISP khác, làm tăng latency. Policy route giữ traffic trong cùng ISP chỉ là lựa chọn ưu tiên: không có route thì bị bỏ qua. Stickiness cũng giúp ADVPN không cố dựng shortcut qua underlay không với tới nhau (ví dụ Internet với MPLS).
+Spoke-to-spoke mặc định đi qua hub, và hub có thể đẩy chéo sang overlay của ISP khác, làm tăng latency. Policy route giữ traffic trong cùng ISP chỉ là lựa chọn ưu tiên: không có route thì bị bỏ qua. Stickiness cũng giúp ADVPN không cố dựng shortcut qua underlay không với tới nhau (ví dụ Internet với MPLS). Với ADVPN 2.0, việc chọn cặp overlay cho shortcut do `transport-group` lo, xem bên dưới.
 
 [[hinh:advpn-shortcut]]
 
-**ADVPN**
+**ADVPN 1.0** (theo FortiOS 7.0)
 
 - ADVPN (của Fortinet) cho spoke tự dựng tunnel trực tiếp, gọi là **shortcut**, giữa các spoke khi cần. Tunnel nối spoke với hub gọi là **parent**.
 - Cần `auto-discovery-sender` trên overlay phía hub nối với spoke, `auto-discovery-receiver` trên spoke, `auto-discovery-forwarder` trên link giữa hai hub. Cần routing động (BGP, OSPF, RIPv2).
@@ -95,6 +95,50 @@ Spoke-to-spoke mặc định đi qua hub, và hub có thể đẩy chéo sang ov
 - Shortcut kế thừa lifetime của parent (thường vài giờ). Đặt idle timeout để hạ shortcut không dùng (traffic probe không tính). Mặc định shortcut **không** xuống theo parent: dùng `auto-discovery-shortcuts dependent` nếu muốn.
 - Khi dual-hub mà parent xuống, shortcut cũ vẫn sống và chiếm cặp địa chỉ nên shortcut mới qua hub kia không dựng được. Đặt **network ID** khác nhau cho từng overlay để cả hai tồn tại.
 - Security: spoke-to-spoke qua shortcut không đi qua hub nữa, nên kiểm tra phải làm ngay tại site.
+
+**ADVPN 2.0** (từ FortiOS 7.4.2)
+
+- Vì sao có: bản 1.0 dựng shortcut theo đúng overlay mà traffic đang đi. Nó không biết spoke kia còn link nào khác, link nào đang kém. Muốn giữ cùng underlay phải đặt policy route trên hub.
+- **Edge discovery**: gói shortcut reply mang thêm thông tin WAN của spoke kia, gồm IP, transport group, chất lượng link, cost và thứ tự member. Shortcut lên rồi thì hai bên cập nhật cho nhau mỗi 5 giây bằng UDP.
+- **Path management**: spoke khởi tạo tự tính cặp overlay tốt nhất **cho từng rule SD-WAN**, rồi bảo IKE dựng shortcut trên cặp đó.
+  - Rule **lowest cost (SLA)**: cùng transport group, rồi đạt SLA, rồi cost thấp nhất, cuối cùng là thứ tự member.
+  - Rule **best quality**: cùng transport group, rồi chất lượng tốt nhất, cuối cùng là thứ tự member.
+- `transport-group` (1 tới 255) đánh dấu loại đường, ví dụ Internet là 1, MPLS là 2. Chỉ các member cùng nhóm mới dựng shortcut với nhau.
+- Link bên kia tụt khỏi SLA thì spoke tính lại và dựng shortcut mới trên cặp khác.
+- Không còn phụ thuộc một kiểu thiết kế BGP cụ thể (route reflector, BGP per overlay, BGP on loopback). Spoke vẫn cần có route tới LAN của nhau.
+- Hub không cần cấu hình riêng cho 2.0, nhưng vẫn phải bật ADVPN trên overlay và có policy cho traffic giữa các spoke như bản 1.0.
+- **Mặc định tắt.** Nâng lên 7.4.2 xong vẫn chạy kiểu 1.0 cho tới khi bật `advpn-select` trên từng zone. Nên nâng mọi thiết bị lên 7.4.2 trở lên trước khi chuyển. Hai bản chạy lẫn được.
+- Chỉ hỗ trợ IPv4 (Administration Guide 7.6.4 vẫn ghi vậy).
+- Từ 7.6.0: rule load balance có thể dùng nhiều shortcut cùng lúc, và có `shared-idle-timeout` để hạ chung các shortcut tới cùng một spoke khi hết traffic.
+
+```
+config system sdwan
+    config zone
+        edit "overlay"
+            set advpn-select enable
+            set advpn-health-check "HUB"
+        next
+    end
+    config members
+        edit 1
+            set interface "H1_INET"
+            set zone "overlay"
+            set transport-group 1
+        next
+        edit 2
+            set interface "H1_MPLS"
+            set zone "overlay"
+            set transport-group 2
+        next
+    end
+end
+```
+
+- Đây là phần cấu hình trên spoke, lấy theo ví dụ của Fortinet. Health check `HUB` phải có sẵn. Chưa chạy thử trên thiết bị thật.
+- Dùng cost để phân hạng link thì khai ở cả hai nơi: `cost` trên SD-WAN member và `link-cost` trên phase1-interface.
+- Xem spoke đã chọn đường nào: `diagnose sys sdwan advpn-session`.
+
+Nguồn: [Fortinet: ADVPN 2.0 edge discovery and path management](https://docs.fortinet.com/document/fortigate/7.4.0/new-features/637049/advpn-2-0-edge-discovery-and-path-management-7-4-2), [Fortinet: ADVPN 2.0 enhancements 7.6.0](https://docs.fortinet.com/document/fortigate/7.6.0/new-features/905667/advpn-2-0-enhancements), [Fortinet: SD-WAN Deployment for MSSPs, ADVPN 2.0](https://docs.fortinet.com/document/fortigate/7.4.0/sd-wan-deployment-for-mssps/526334/advpn-2-0), [Fortinet Community: chuyển từ ADVPN 1.0 sang 2.0](https://community.fortinet.com/fortigate-3/technical-tip-how-to-configure-advpn-v2-0-on-existing-advpn-v1-0-tunnels-196173)
 
 **FEC và nhân bản gói**
 

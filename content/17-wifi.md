@@ -19,9 +19,14 @@ labs:
 ## Co-channel và airtime
 
 - **Co-channel interference (CCI)**: hai AP cùng kênh nghe thấy nhau thì phải **chia nhau airtime**, dù không gây lỗi gói. Đây là lý do "thêm AP mà Wi-Fi chậm hơn".
-- **Adjacent-channel**: kênh lệch nhau (ví dụ 1 và 3) chồng phổ, gây lỗi thật. Xấu hơn co-channel.
-- Cách giảm: tắt data rate thấp (1, 2, 5.5 Mbps) để cell nhỏ lại, hạ công suất AP, bỏ SSID thừa (mỗi SSID thêm beacon chiếm airtime). Khuyến nghị thông thường là 3 tới 4 SSID.
+- **Adjacent-channel**: kênh lệch nhau (ví dụ 1 và 3) chồng phổ. AP không đọc được frame của bên kia nên không nhường nhau được, mỗi bên chỉ là nhiễu của bên còn lại. Vì vậy nên tránh hẳn, dùng 1, 6, 11.
+- Cách giảm: tắt data rate thấp (1, 2, 5.5 Mbps) để cell nhỏ lại, hạ công suất AP, bỏ SSID thừa (mỗi SSID thêm beacon chiếm airtime). Meraki khuyên không quá 3 SSID trên mỗi AP, chỉ lên tới 5 khi thật cần.
 - RRM (Cisco) và ARM/AirMatch (Aruba) tự chọn kênh và công suất. Vẫn nên kiểm tra kết quả, đừng tin mù.
+- Trên Aruba AOS 8: **ARM** chạy ở controller standalone, từng AP tự quyết kênh và công suất. **AirMatch** chỉ có khi dùng Mobility Conductor: Conductor tính cho toàn mạng rồi áp mỗi ngày một lần, mặc định 5 giờ sáng. Hai cơ chế không dùng cùng lúc.
+
+Nguồn: [HPE Aruba: RF Planning and Channel Management](https://arubanetworking.hpe.com/techdocs/ArubaOS/AOS_8x_WebHelp/Content/arubaos-solutions/arm/rf-plan-chan-mgmt.htm), [HPE Aruba: lệnh airmatch profile](https://arubanetworking.hpe.com/techdocs/CLI-Bank/Content/aos8/airmatch-prof.htm)
+
+Nguồn về nhiễu và số SSID: [Cisco: WLAN RF Design Considerations](https://www.cisco.com/c/en/us/td/docs/wireless/controller/8-5/Enterprise-Mobility-8-5-Design-Guide/Enterprise_Mobility_8-5_Deployment_Guide/wlanrf.html), [Meraki: Multi-SSID Deployment Considerations](https://documentation.meraki.com/MR/WiFi_Basics_and_Best_Practices/Multi-SSID_Deployment_Considerations)
 
 [[hinh:wifi-co-channel]]
 
@@ -29,8 +34,11 @@ labs:
 
 - **RSSI**: mức tín hiệu thu, đơn vị dBm (số âm, càng gần 0 càng mạnh).
 - **SNR** = tín hiệu trừ nền nhiễu (noise floor). Ví dụ -65 dBm và noise -95 dBm cho SNR 30 dB.
-- Mốc thường dùng trong thiết kế (khuyến nghị chung của ngành, mỗi hãng có thể đưa số hơi khác): dữ liệu thường RSSI từ -67 dBm, SNR từ 25 dB; voice/video thời gian thực SNR từ 25 tới 30 dB, vùng chồng lấp cell 15 tới 20 %.
-- Client yếu hơn AP: AP phát 20 dBm nhưng điện thoại chỉ phát 10 tới 14 dBm. Đặt công suất AP cao hơn client quá nhiều thì client nghe được AP, còn AP không nghe được client.
+- Mốc của Cisco cho **voice**: tại mép cell RSSI từ -67 dBm, SNR từ 25 dB. Vùng chồng lấp cell khoảng 15 tới 20 % ở 5 GHz, ít nhất 20 % ở 2.4 GHz. Tài liệu cho từng dòng điện thoại có thể đòi cao hơn.
+- Mốc của Aruba cho campus Wi-Fi 6/6E: chọn RSSI mục tiêu trong khoảng -55 tới -65 dBm, tuỳ nhu cầu dung lượng.
+- Client thường phát yếu hơn AP. Ví dụ minh hoạ: AP phát 20 dBm, điện thoại chỉ phát 12 dBm. Đặt công suất AP cao hơn client quá nhiều thì client nghe được AP, còn AP không nghe được client.
+
+Nguồn: [Cisco: Site Survey Guidelines for WLAN Deployment](https://www.cisco.com/c/en/us/support/docs/wireless/5500-series-wireless-controllers/116057-site-survey-guidelines-wlan-00.html), [Cisco: VoWLAN Troubleshooting Guide, Site Survey RF Design](https://www.cisco.com/c/en/us/td/docs/wireless/technology/vowlan/troubleshooting/vowlan_troubleshoot/8_Site_Survey_RF_Design_Valid.pdf), [HPE Aruba: Campus RF Design](https://arubanetworking.hpe.com/techdocs/VSG/docs/010-campus-design/esp-campus-design-047-rf-design/)
 
 ## Chuẩn Wi-Fi 5, 6, 6E, 7
 
@@ -38,15 +46,17 @@ labs:
 - **Wi-Fi 6 (802.11ax)**: 2.4 và 5 GHz. Thêm **OFDMA** (chia kênh cho nhiều client cùng lúc), **BSS coloring**, **TWT** (hẹn giờ ngủ). Lợi ở nơi đông client, không chỉ tốc độ đỉnh.
 - **Wi-Fi 6E**: Wi-Fi 6 mở rộng sang 6 GHz.
 - **Wi-Fi 7 (802.11be)**: kênh 320 MHz ở 6 GHz, 4096-QAM, **MLO** (một client dùng nhiều băng cùng lúc).
-- Client đời cũ vẫn kéo cả cell xuống tốc độ của nó. Đo bằng số client thật, đừng chỉ nhìn nhãn "Gbps" trên hộp.
+- Client đời cũ hoặc ở xa, chạy tốc độ thấp, **chiếm nhiều airtime hơn** cho cùng lượng dữ liệu, nên các client khác còn ít thời gian để truyền. Nó không ép client khác xuống tốc độ của nó. Đo bằng số client thật, đừng chỉ nhìn nhãn "Gbps" trên hộp.
 
 ## Roaming: 802.11k, v, r
 
 - **802.11k**: AP đưa cho client danh sách AP lân cận, đỡ phải scan.
 - **802.11v**: AP gợi ý client chuyển sang AP tốt hơn (BSS transition).
 - **802.11r** (Fast Transition): bỏ bước 4-way handshake đầy đủ khi chuyển AP, quan trọng với voice. Với 802.1X, nếu không bật 11r hoặc OKC/PMK caching thì mỗi lần roam phải qua RADIUS lại, gây trễ.
-- Một số client cũ không nhận được beacon có 802.11r. Nếu thấy một nhóm máy không kết nối được sau khi bật FT, thử tắt 11r hoặc dùng chế độ "adaptive/mixed".
+- Một số client cũ không nhận được beacon có 802.11r. Nếu thấy một nhóm máy không kết nối được sau khi bật FT, thử tắt 11r hoặc dùng chế độ mixed (Cisco hiện khuyên mixed thay cho adaptive).
 - Client là bên **quyết định** roam. AP chỉ gợi ý. Client "sticky" bám AP xa là lỗi phổ biến.
+
+Nguồn về 11r: [Cisco: Catalyst 9800 Best Practices](https://www.cisco.com/c/en/us/td/docs/wireless/controller/9800/technical-reference/c9800-best-practices.html)
 
 [[hinh:wifi-roaming]]
 
@@ -97,7 +107,7 @@ Nguồn: [Cisco WPA3 Deployment Guide](https://www.cisco.com/c/en/us/products/co
 > SNR = -65 trừ (-95) = 30 dB.
 
 ### Sau khi bật 802.11r, một nhóm laptop đời cũ không kết nối được SSID. Nên làm gì trước?
-- [x] Thử tắt 11r hoặc dùng chế độ FT adaptive/mixed cho SSID đó
+- [x] Thử tắt 11r hoặc dùng chế độ FT mixed cho SSID đó
 - [ ] Giảm công suất phát của AP xuống 5 dBm
 - [ ] Đổi băng tần từ 5 GHz sang 2.4 GHz
 - [ ] Thêm một SSID mới cho mỗi laptop

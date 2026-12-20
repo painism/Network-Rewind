@@ -15,7 +15,7 @@ Reference mặc định 100 Mbps trên Cisco IOS nên link 100M, 1G, 10G đều 
 
 ## Neighbor không lên Full: dò theo danh sách
 
-Bắt buộc khớp: **area, hello/dead timer, subnet và mask, authentication, cờ stub**. Router ID phải **khác** nhau.
+Bắt buộc khớp: **area, hello/dead timer, subnet và mask (link point-to-point thì không xét mask), authentication, cờ stub**. Router ID phải **khác** nhau.
 
 - Không thấy neighbor: multicast 224.0.0.5 hoặc IP protocol 89 bị chặn, passive-interface, lệch timer hoặc area.
 - Kẹt **INIT**: hello chỉ đi được một chiều.
@@ -26,7 +26,7 @@ Mạng broadcast mặc định hello 10 giây, dead 40 giây. DR bầu theo prio
 
 ## Area và loại LSA
 
-Mọi area phải nối về area 0. ABR nằm giữa hai area, ASBR đưa route từ ngoài vào.
+Mọi area phải nối về area 0, trực tiếp hoặc qua virtual link. ABR nằm giữa hai area, ASBR đưa route từ ngoài vào.
 
 - Type 1 (router) và Type 2 (network, do DR tạo): chỉ chạy trong area.
 - Type 3: route giữa các area, do ABR tạo.
@@ -47,7 +47,7 @@ BGP chạy TCP 179. eBGP giữa hai AS khác nhau, iBGP trong cùng AS. Best pat
 3. Route do chính router sinh ra
 4. AS path ngắn nhất
 5. Origin thấp nhất
-6. MED thấp nhất
+6. MED thấp nhất (mặc định chỉ so giữa các đường đến từ **cùng AS láng giềng**)
 7. eBGP hơn iBGP
 8. IGP metric tới next-hop thấp nhất
 9. Các tie-break cuối, trong đó có router ID thấp nhất

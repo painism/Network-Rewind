@@ -79,7 +79,7 @@ Cách suy ra chỗ hỏng:
 | Chiều vào ACCEPT, không có chiều ra | Máy không trả lời: dịch vụ chưa chạy, hoặc firewall trong hệ điều hành |
 | Không có dòng nào | Gói chưa tới được card mạng: sai route, sai IP, sai DNS |
 
-Lưu ý: log không tức thì (mặc định gom tối đa 10 phút, chọn được 1 phút), và không ghi DNS tới server DNS của Amazon, DHCP, hay địa chỉ metadata `169.254.169.254`.
+Lưu ý: log không tức thì (mặc định gom tối đa 10 phút, chọn được 1 phút, máy Nitro luôn từ 1 phút trở xuống, rồi thêm vài phút để giao log). Log không ghi DNS tới server DNS của Amazon, DHCP, ARP, metadata `169.254.169.254` và Time Sync `169.254.169.123`.
 
 Nguồn: [AWS: Flow log records](https://docs.aws.amazon.com/vpc/latest/userguide/flow-log-records.html), [AWS: Ví dụ flow log](https://docs.aws.amazon.com/vpc/latest/userguide/flow-logs-records-examples.html), [AWS: Giới hạn của flow log](https://docs.aws.amazon.com/vpc/latest/userguide/flow-logs-limitations.html)
 

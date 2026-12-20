@@ -31,7 +31,7 @@ Hai điểm người quen mạng truyền thống hay vấp:
 - Dải IPv4 của VPC từ **/16 tới /28**, subnet cũng vậy. Nên dùng dải private RFC 1918.
 - Mỗi subnet AWS giữ lại **5 địa chỉ**. Với `10.0.1.0/24`: `.0` là network, `.1` là router của VPC, `.2` dành cho DNS, `.3` để dành, `.255` là broadcast (dù VPC không hỗ trợ broadcast). Còn dùng được 251.
 - Subnet /28 vì vậy chỉ còn 11 địa chỉ. Load balancer và một số dịch vụ khác cũng ăn IP trong subnet, nên đừng chia sát quá.
-- Dải đã tạo **không nới rộng hay thu hẹp được**. Chỉ có thể gắn thêm dải phụ.
+- Dải đã tạo **không nới rộng hay thu hẹp được**. Chỉ có thể gắn thêm dải phụ, và AWS giới hạn dải nào gắn được: VPC dùng 10.x thì không thêm được 172.16.0.0/12 hay 192.168.0.0/16.
 
 > Quan trọng nhất với hybrid: dải IP của VPC không được trùng với trụ sở, chi nhánh và các VPC khác. Trùng rồi thì chỉ còn cách NAT hoặc dựng lại. Xin dải từ người quản lý IP của công ty trước khi bấm Create VPC.
 
@@ -49,7 +49,7 @@ Route table của public subnet          Route table của private subnet
 
 - Dòng **local** luôn có sẵn, cho mọi subnet trong VPC nói chuyện với nhau.
 - Mỗi subnet gắn với đúng một route table. Không gắn gì thì nó dùng **main route table**. Đây là chỗ hay nhầm: sửa một route table mà subnet không dùng tới.
-- Chọn route theo **longest prefix match**, giống hệt router. Cùng prefix thì static thắng route học được (propagated).
+- Chọn route theo **longest prefix match**, như router. Cùng prefix thì static thắng route học được (propagated). Một ngoại lệ: route học được dù cụ thể hơn cũng không thắng được route `local` của VPC.
 
 Để một EC2 ra Internet bằng IPv4 cần **đủ ba thứ**: Internet Gateway đã gắn vào VPC, route `0.0.0.0/0` tới nó, và public IP hoặc Elastic IP trên máy. Thiếu một là không ra được.
 
@@ -63,8 +63,8 @@ NAT Gateway làm PAT cho private subnet, giống policy có NAT trên FortiGate.
 
 - NAT Gateway public loại **zonal** phải nằm ở **public subnet** và có Elastic IP. Đặt nhầm vào private subnet thì chính nó cũng không ra được Internet.
 - Loại zonal nằm trong một AZ. AWS khuyên mỗi AZ một cái, private subnet của AZ nào dùng cái của AZ đó.
-- AWS có thêm loại **regional**, tự mở rộng theo AZ và không cần public subnet. Dùng loại nào cũng nên biết loại zonal, vì phần lớn hệ thống đang chạy dùng nó.
-- Một public IP chịu được tối đa **55.000 kết nối đồng thời tới cùng một đích**. Nhiều máy cùng gọi một API thì có thể chạm trần này.
+- AWS có thêm loại **regional**, tự mở rộng theo AZ và không cần public subnet, nhưng không làm private NAT. Dùng loại nào cũng nên biết loại zonal, vì phần lớn hệ thống đang chạy dùng nó.
+- Một public IP chịu được tối đa **55.000 kết nối đồng thời tới cùng một đích** (cùng IP, port và giao thức). Nhiều máy cùng gọi một API thì có thể chạm trần này.
 - Kết nối im lặng quá **350 giây** bị xoá. Máy gửi tiếp sẽ nhận RST. Ứng dụng giữ kết nối lâu cần bật TCP keepalive dưới 350 giây.
 - **Không gắn được Security Group** vào NAT Gateway.
 - Tính phí theo giờ và theo từng GB xử lý. Xem giá trên trang VPC pricing của AWS, vì giá đổi theo Region.
@@ -102,7 +102,7 @@ Nguồn: [AWS: Gateway endpoints](https://docs.aws.amazon.com/vpc/latest/private
 - [ ] Ra được nếu NACL cho phép
 > Internet Gateway chỉ đổi một-một giữa IP private và public IP đã gắn cho máy. Nó không làm PAT như NAT Gateway.
 
-### NAT Gateway loại zonal cho private subnet phải đặt ở đâu?
+### NAT Gateway public loại zonal, dùng cho private subnet ra Internet, phải đặt ở đâu?
 - [x] Ở public subnet
 - [ ] Ở chính private subnet đó
 - [ ] Ngoài VPC

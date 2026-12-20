@@ -146,7 +146,7 @@ Công ty bạn mua lại một công ty khác. Cả hai đều dùng 192.168.0.0
 - Bên kia đã được rà soát bảo mật chưa?
 
 ### Phương án mẫu
-- Tuần này: VPN giữa hai firewall, NAT đúng server cần dùng sang một IP ảo. Policy chỉ mở port của ứng dụng đó.
+- Tuần này: VPN giữa hai firewall, NAT **cả hai chiều**: đổi đích (VIP) để gọi server qua IP ảo, và đổi nguồn (IP Pool) sang một dải ảo. Chỉ đổi đích thì server thấy người gọi nằm ngay trong LAN của nó nên không trả lời về firewall. Policy chỉ mở port của ứng dụng đó.
 - Ba tháng: DNS chung, quy hoạch lại IP, chọn bên dễ đổi hơn.
 - Sau đó: đổi IP theo từng VLAN, gỡ NAT dần.
 

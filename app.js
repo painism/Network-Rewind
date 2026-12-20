@@ -43,7 +43,7 @@ function home() {
 </div></section>
 <section class="wrap"><h2>Lộ trình</h2><ol class="road">${MODS.map((m, i) => `<li><a href="#${m.id}"><b>${m.title}</b><span>${m.summary}</span></a><progress max="${p[i].total}" value="${p[i].done}" aria-label="Tiến độ ${m.title}"></progress></li>`).join('')}</ol>
 <h2>Cách học hiệu quả</h2><ol><li>Đọc phần <b>Học</b>, rồi sang <b>Thực hành</b> làm từng nhiệm vụ. Bí thì bấm Gợi ý.</li><li>Làm <b>Kiểm tra</b>. Câu sai tự quay lại trong mục <b>Ôn tập</b>.</li><li>Cuối cùng xử lý <b>Sự cố</b>: càng mở ít dữ kiện càng giỏi.</li><li>Sắp đi phỏng vấn: vào <b>Phỏng vấn</b>, tự nói thành lời trước rồi mới mở đáp án mẫu.</li></ol>
-<h2>Nội dung này đáng tin tới đâu</h2><p>Bài học do AI soạn và chưa có kỹ sư nào duyệt lại toàn bộ. Các bài SD-WAN và FortiManager được tổng hợp từ SD-WAN 7.0 Study Guide và FortiManager 7.2 Study Guide của Fortinet, có ghi số trang dưới từng mục. Vài điểm dễ nhớ sai ở các bài khác đã được đối chiếu với những trang dưới đây. Các bài Wireless và AWS có link nguồn dưới những mục đã tra được. Phần còn lại là kiến thức phổ thông, chưa dẫn nguồn từng câu. Ticket và đề phỏng vấn là tình huống tự dựng. Hãy kiểm tra lại trước khi gõ lệnh lên máy thật.</p><ul>${SOURCES.map(([t, u]) => `<li><a href="${u}" target="_blank" rel="noopener">${t}</a></li>`).join('')}</ul>
+<h2>Nội dung này đáng tin tới đâu</h2><p>Nội dung do AI soạn. Tháng 12/2026 đã rà soát bằng AI, đối chiếu tài liệu hãng, RFC và study guide. Chưa thử trên thiết bị thật, phần Wi-Fi còn vài chỗ chưa đối chiếu được. Các bài SD-WAN và FortiManager được tổng hợp từ SD-WAN 7.0 Study Guide và FortiManager 7.2 Study Guide của Fortinet, có ghi số trang dưới từng mục. Vài điểm dễ nhớ sai ở các bài khác đã được đối chiếu với những trang dưới đây. Các bài Wireless và AWS có link nguồn dưới những mục đã tra được. Phần còn lại là kiến thức phổ thông, chưa dẫn nguồn từng câu. Ticket và đề phỏng vấn là tình huống tự dựng. Hãy kiểm tra lại trước khi gõ lệnh lên máy thật.</p><ul>${SOURCES.map(([t, u]) => `<li><a href="${u}" target="_blank" rel="noopener">${t}</a></li>`).join('')}</ul>
 <p class="danger"><button id="reset">Xoá toàn bộ tiến độ</button></p></section>`;
 }
 
@@ -234,7 +234,7 @@ function review() {
 
 // ---------- Sự cố ----------
 function tickets() {
-  main.innerHTML = `<div class="wrap narrow"><h1 tabindex="-1">Ticket sự cố</h1><p class="sum">Đọc mô tả, mở dữ kiện khi cần, rồi chọn cách sửa. Thử giải với ít dữ kiện nhất.</p><div class="tk"></div></div>`;
+  main.innerHTML = `<div class="wrap narrow"><h1 tabindex="-1">Ticket sự cố</h1><p class="sum">Đọc mô tả, mở dữ kiện khi cần, rồi chọn cách sửa. Thử giải với ít dữ kiện nhất. Output trong ticket là minh hoạ, máy thật có thể in khác đôi chút.</p><div class="tk"></div></div>`;
   const box = $('.tk');
   TICKETS.forEach((t, n) => {
     const el = document.createElement('section'), opened = new Set();

@@ -84,7 +84,7 @@ Thường xuất phát từ yêu cầu di chuyển máy ảo mà giữ nguyên I
 ## Nhà máy và mạng OT
 
 - Ưu tiên của OT là **chạy liên tục và an toàn**, trái với IT thường đặt bảo mật dữ liệu lên đầu. Nhiều thiết bị không vá, không khởi động lại được.
-- Tách IT và OT bằng **industrial DMZ**. IT không nói chuyện thẳng với PLC, mọi dữ liệu đi qua máy chủ trung gian trong DMZ.
+- Tách IT và OT bằng **industrial DMZ**. IT không nói chuyện thẳng với PLC, mọi dữ liệu đi qua máy chủ trung gian trong DMZ ([Cisco: CPwE Industrial DMZ](https://www.cisco.com/c/en/us/td/docs/solutions/Verticals/CPwE/3-5-1/IDMZ/DIG/CPwE_IDMZ_2_CVD/CPwE_IDMZ_2_Chap1.html)).
 - Nhà cung cấp bảo trì từ xa: qua jump host, có MFA, có giờ giấc và ghi lại phiên.
 - Đưa IPS vào chế độ chỉ giám sát trước khi bật chặn.
 

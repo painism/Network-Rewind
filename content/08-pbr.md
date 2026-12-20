@@ -41,7 +41,14 @@ show ip policy
 - `set ip next-hop`: PBR thắng, bỏ qua bảng route.
 - `set ip default next-hop`: có route cụ thể thì theo bảng route. Không có route cụ thể (chỉ còn default route) thì mới dùng PBR.
 
-Hỗ trợ tuỳ dòng máy. Tài liệu Catalyst 9000 ghi không hỗ trợ `set default next-hop`, và tài liệu Catalyst 2960-X ghi không hỗ trợ dòng `deny` trong PBR. Tra tài liệu đúng model trước khi làm.
+Hỗ trợ tuỳ dòng máy. Hai ví dụ từ tài liệu Cisco:
+
+- Catalyst 9500 (IOS XE 17.11, mục VRF-aware PBR) liệt kê `set ip default next-hop` trong phần hạn chế.
+- Catalyst 2960-X (15.2(6)E) không hỗ trợ `set default next-hop`, và không hỗ trợ **route-map** đánh dấu `deny`. Đây là `route-map ... deny`, khác với dòng `deny` trong ACL như ví dụ trên.
+
+Tra tài liệu đúng model và đúng bản IOS trước khi làm.
+
+Nguồn: [Cisco: VRF-aware PBR trên Catalyst 9500](https://www.cisco.com/c/en/us/td/docs/switches/lan/catalyst9500/software/release/17-11/configuration_guide/rtng/b_1711_rtng_9500_cg/configuring_vrf_aware_pbr.html), [Cisco: PBR trên Catalyst 2960-X](https://www.cisco.com/c/en/us/td/docs/switches/lan/catalyst2960x/software/15_2_6_e/configuration_guide/b_1526e_consolidated_2960x_cg/b_1526e_consolidated_2960x_cg_chapter_01010000.html)
 
 Next-hop chết mà router vẫn đẩy gói vào: dùng `set ip next-hop verify-availability` kèm track.
 

@@ -92,7 +92,7 @@ Hai lưu ý khi bắt gói:
 
 ## "Mạng chậm": tách thời gian ra từng phần
 
-Đừng trả lời "ping vẫn tốt". Đo xem chậm ở đoạn nào. `curl` có sẵn trên Windows 10 trở lên (trong PowerShell gõ `curl.exe`):
+Đừng trả lời "ping vẫn tốt". Đo xem chậm ở đoạn nào. `curl` có sẵn từ Windows 10 bản 1803 (trong PowerShell gõ `curl.exe`):
 
 ```
 curl.exe -s -o NUL -w "dns %{time_namelookup}  tcp %{time_connect}  tls %{time_appconnect}  first %{time_starttransfer}  total %{time_total}\n" https://web.example/
@@ -124,7 +124,7 @@ Windows:  ping -f -l 1418 10.20.1.10
 Linux:    ping -M do -s 1418 10.20.1.10
 
 MTU = số lớn nhất còn qua + 28   (IP 20 + ICMP 8)
-MSS = MTU - 40                   (IP 20 + TCP 20)
+MSS = MTU - 40                   (IPv4 20 + TCP 20, IPv6 thì trừ 60)
 ```
 
 Sửa theo thứ tự ưu tiên: cho **ICMP type 3 code 4** đi qua, rồi mới tới **MSS clamping** trên thiết bị VPN. Đừng xoá cờ DF nếu còn cách khác.

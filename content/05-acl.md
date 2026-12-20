@@ -10,7 +10,7 @@ labs: acl
 ## Ba luật bất biến
 
 1. Xét **từ trên xuống**, khớp dòng đầu tiên thì dừng.
-2. Cuối mọi ACL có **implicit deny** không hiện ra.
+2. Cuối ACL luôn có **implicit deny** không hiện ra. Ngoại lệ trên IOS: gắn lên interface một ACL **chưa được tạo** thì mọi gói đều qua ([Cisco: IPv4 ACLs](https://www.cisco.com/c/en/us/td/docs/switches/lan/catalyst9300/software/release/16-11/configuration_guide/sec/b_1611_sec_9300_cg/configuring_ipv4_acls.html)). Vừa gõ dòng đầu tiên cho ACL đó là implicit deny có hiệu lực ngay, nên viết xong ACL rồi mới gắn.
 3. Mỗi interface, mỗi chiều, mỗi giao thức (IPv4/IPv6) thường chỉ gắn được **một** ACL.
 
 Vì vậy: dòng cụ thể đặt trên, dòng tổng quát đặt dưới.

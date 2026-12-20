@@ -21,7 +21,7 @@ Hệ quả: route OSPF `/24` thắng static `/16`, dù static có AD thấp hơn
 
 | Nguồn route | Cisco IOS | FortiOS |
 |---|---|---|
-| Connected | 0 | 0 |
+| Connected | 0 | 1 (theo handbook 6.0) |
 | Static | 1 | **10** |
 | DHCP gateway | 254 | **5** |
 | eBGP | 20 | 20 |
@@ -29,6 +29,10 @@ Hệ quả: route OSPF `/24` thắng static `/16`, dù static có AD thấp hơn
 | OSPF | 110 | 110 |
 | RIP | 120 | 120 |
 | iBGP | 200 | 200 |
+
+Ở cả hai hãng, connected luôn thắng static mặc định. Bảng route của FortiGate không in distance cho route connected.
+
+Nguồn: [Cisco: Administrative Distance](https://www.cisco.com/c/en/us/support/docs/ip/border-gateway-protocol-bgp/15986-admin-distance.html), [Cisco: distance của route DHCP](https://www.cisco.com/c/en/us/support/docs/routers/sd-wan/221891-configure-administrative-distance-for-dh.html), [FortiOS 6.0 Handbook: Routing concepts](https://docs.fortinet.com/document/fortigate/6.0.0/handbook/691160/routing-concepts), [FortiOS 7.6: Routing concepts](https://docs.fortinet.com/document/fortigate/7.6.0/administration-guide/139692/routing-concepts)
 
 ## Floating static: đường dự phòng
 

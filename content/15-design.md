@@ -29,7 +29,7 @@ Người phỏng vấn thường cố ý ra đề thiếu thông tin. Hỏi lạ
 | Spine-leaf | Data center, traffic giữa các server | Cần tự động hoá, đội vận hành hiểu BGP/EVPN |
 | Hub-spoke / SD-WAN | Nhiều chi nhánh | Hub thành điểm nghẽn nếu không có shortcut |
 
-Cisco gợi ý cân nhắc tách riêng lớp core khi có từ ba cụm distribution trở lên.
+Cisco gợi ý cân nhắc tách riêng lớp core khi có từ ba cụm distribution trở lên ([Cisco: Campus LAN and Wireless LAN Design Guide](https://www.cisco.com/c/en/us/td/docs/solutions/CVD/Campus/cisco-campus-lan-wlan-design-guide.html)).
 
 ## Campus: collapsed core
 
@@ -73,14 +73,14 @@ Cách hay dùng là **lai**: VLAN người dùng tin cậy để ở core, VLAN 
 ## Quy hoạch IP để sau này không khóc
 
 - Mỗi site một khối liền nhau, ví dụ site 1 là `10.1.0.0/16`, site 2 là `10.2.0.0/16`. Nhờ đó mỗi site chỉ cần quảng bá một route.
-- Đánh số VLAN theo cùng một quy luật ở mọi site, ví dụ octet thứ ba là VLAN ID.
+- Đánh số VLAN theo cùng một quy luật ở mọi site, ví dụ octet thứ ba là VLAN ID (chỉ dùng được khi VLAN ID không quá 255).
 - Tránh `192.168.0.0/24` và `192.168.1.0/24`: trùng router gia đình, người dùng VPN sẽ gặp lỗi.
 - Chừa chỗ tăng trưởng, nhưng đừng để một broadcast domain quá lớn. Nhiều nơi dừng ở /23 hoặc /24 cho mỗi VLAN.
 
 ## Dung lượng: có số thì mới thuyết phục
 
 - **Port** = (máy + AP + camera + điện thoại riêng) × hệ số tăng trưởng.
-- **Oversubscription** = tổng băng thông port ÷ tổng uplink. Cisco nêu mức kinh nghiệm khoảng **20:1** ở access lên distribution và **4:1** ở distribution lên core. Đây là điểm khởi đầu, không phải luật.
+- **Oversubscription** = tổng băng thông port ÷ tổng uplink. Cisco nêu mức kinh nghiệm khoảng **20:1** ở access lên distribution và **4:1** ở distribution lên core. Đây là điểm khởi đầu, không phải luật ([Cisco: Campus Network for High Availability](https://www.cisco.com/c/dam/en/us/td/docs/solutions/Enterprise/Campus/HA_campus_DG/hacampus-dg.pdf)).
 - **PoE**: cộng công suất từng thiết bị rồi so với PoE budget của switch, đừng chỉ đếm port. Chuẩn 802.3af cấp 15,4 W mỗi port, 802.3at cấp 30 W.
 - **Firewall**: chọn theo throughput khi **bật security profile và SSL inspection**, không phải con số firewall throughput to nhất trên datasheet.
 
@@ -89,7 +89,7 @@ Cách hay dùng là **lai**: VLAN người dùng tin cậy để ở core, VLAN 
 - Mỗi leaf nối với mọi spine, các spine không nối với nhau. Hai server khác leaf luôn cách nhau leaf–spine–leaf.
 - Toàn bộ link chạy Layer 3 với ECMP, không cần STP chặn link. Thêm băng thông thì thêm spine, thêm port thì thêm leaf.
 - Cần kéo VLAN qua nhiều leaf thì phủ **VXLAN**, dùng **BGP EVPN** làm control plane, và **anycast gateway** trên mọi leaf.
-- VXLAN thêm 50 byte, nên MTU của underlay phải lớn hơn MTU của host ít nhất 50 byte. Thường đặt jumbo 9216 trên toàn fabric.
+- VXLAN thêm 50 byte, nên MTU của underlay phải lớn hơn MTU của host ít nhất 50 byte. Cisco khuyên đặt 9216 trên toàn fabric ([Cisco: VXLAN BGP EVPN Design Guide](https://www.cisco.com/c/en/us/td/docs/dcn/whitepapers/cisco-vxlan-bgp-evpn-design-and-implementation-guide.html)).
 
 [[hinh:design-spine-leaf]]
 

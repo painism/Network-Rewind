@@ -104,6 +104,7 @@ Có thêm **per-application passive**: bật `passive-measurement` trong rule đ
 - Dùng chung: ping (ICMP), TCP echo và UDP echo (server nghe port 7, trả lại đúng dữ liệu), TWAMP (chính xác nhất, FortiGate làm client với port mặc định 862, tự làm server thì mặc định 8008), TCP connect (đo RTT SYN/SYN-ACK với `half-open`, hoặc FIN/FIN-ACK với `half-close`).
 - Theo ứng dụng: HTTP (GET một đường dẫn, có thể kiểm chuỗi trong nội dung, phân biệt hoa thường), DNS (hỏi bản ghi A, mặc định hỏi `example.com`, có thể kiểm IP trả về), FTP (đăng nhập, có thể tải file).
 - IPv6 không hỗ trợ TCP echo, HTTP và TWAMP.
+- Danh sách trên theo FortiOS 7.0. Từ 7.4.1 có thêm HTTPS.
 - Khi ISP chặn hoặc giới hạn ICMP, đổi sang giao thức khác ping.
 
 **Đạt SLA hay không**
@@ -232,7 +233,10 @@ oif list theo thứ tự cấu hình, bỏ qua mọi số đo. Chỉ có một �
 - `link-cost-threshold` là phần trăm, mặc định **10**, chỉ đặt được trên CLI. Nó cho member ưu tiên cao hơn một **lợi thế**: member thấp hơn phải thắng cả lợi thế này mới đứng lên trên. Mục đích là chống đổi link liên tục vì số đo dao động nhẹ, mỗi lần đổi là một lần tra lại session.
 - Đặt `link-cost-threshold` bằng 0: so sánh thẳng, không lợi thế. Hai member bằng nhau thì priority quyết định.
 - Cách tính lợi thế khác nhau theo metric. Với packet loss: loss của member thấp hơn được **cộng thêm** giá trị threshold, rồi mới so với loss của member ưu tiên cao hơn.
-- Có độ trễ khi lên xuống: member thấp hơn vượt lên khi số đo (đã hiệu chỉnh) tốt hơn. Nó chỉ bị đẩy lại xuống khi số đo không còn tốt hơn, nên oif list không đổi ngay khi số đo chạm ngưỡng.
+- Latency, jitter, `custom-profile-1`: số đo hiệu chỉnh của member ưu tiên cao = số đo thật ÷ (1 + threshold/100). Member thấp hơn vượt lên khi số đo của nó tốt hơn số hiệu chỉnh này.
+- Lúc tụt lại xuống thì có hai trường hợp (tr. 176–178):
+  - So với member **ưu tiên cao nhất**: tụt ngay khi số đo không còn tốt hơn số **hiệu chỉnh**. Member cao nhất được trả chỗ sớm.
+  - So với các member **còn lại**: chỉ tụt khi số đo không còn tốt hơn số đo **thật**, không tính lợi thế. Vì vậy chuyển về chậm hơn.
 - `hold-down-time` (giây) cũng áp dụng cho chiến lược này.
 
 **3. Lowest cost (SLA)**

@@ -10,7 +10,14 @@ labs: vpn
 ## Hai phase
 
 - **Phase 1 (IKE SA)**: hai gateway xác thực nhau và dựng kênh điều khiển an toàn. Cần khớp: IKE version, encryption, hash, DH group, PSK hoặc certificate.
-- **Phase 2 (IPsec SA)**: kênh chở dữ liệu. Cần khớp: proposal, PFS, và **selector đối xứng**.
+- **Phase 2 (IPsec SA)**: kênh chở dữ liệu. Cần khớp: proposal, PFS, và **selector đối xứng**. IKEv2 có thể tự thu hẹp selector, nhưng đừng trông vào đó.
+
+**PFS lệch thì triệu chứng tuỳ IKE version:**
+
+- IKEv1: Phase 2 không lên ngay từ đầu.
+- IKEv2: tunnel vẫn lên và chạy bình thường, tới lần **rekey** mới rớt. Tunnel chập chờn đều đặn theo lifetime thì nghi chỗ này. Nếu khai nhiều selector, chỉ cặp đầu lên được.
+
+Nguồn: [Fortinet: Tunnel IKEv2 rớt mỗi lần rekey](https://community.fortinet.com/fortigate-3/troubleshooting-tip-ikev2-ipsec-tunnel-flaps-at-every-ipsec-rekey-149843)
 
 Lifetime lệch thường không làm tunnel chết ngay, nhưng nên đặt giống nhau.
 
@@ -56,7 +63,7 @@ Ping được nhưng web, file bị treo: nghi MTU. Hạ MSS bằng `set tcp-mss
 - [ ] Pre-shared key
 - [ ] IKE version
 - [ ] IP public của peer
-> Phase 1 đã xong nghĩa là PSK, IKE version và peer đều đúng.
+> Phase 1 đã xong nghĩa là PSK, IKE version và peer đều đúng. Riêng với IKEv2, PFS lệch chỉ lộ ra khi rekey hoặc ở cặp selector thứ hai trở đi.
 
 ### Có thiết bị NAT giữa hai gateway. IPsec chở ESP qua port nào?
 - [x] UDP 4500

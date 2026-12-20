@@ -57,6 +57,13 @@ test('PAT tránh trùng port, kể cả ở 65535', () => {
   eq(Net.pat(s, { src: 'a', sport: 65535, dst: 'x', dport: 1 }, 'p').isNew, false);
 });
 
+test('IPsec: PFS lệch hỏng ngay với IKEv1, IKEv2 tới rekey mới rớt', () => {
+  const a = { ike: 2, p1: 'x', dh: 14, psk: 'k', p2: 'y', pfs: 14, local: 'A', remote: 'B', route: true, pol: true }, b = { ...a, local: 'B', remote: 'A' };
+  const run = (x, y = {}) => { const r = Net.vpn({ ...a, ...x }, { ...b, ...x, ...y }); return [r.ok, !!r.flap, r.steps.at(-1).name].join(); };
+  eq(run({}), 'true,false,Firewall policy'); eq(run({}, { pfs: 'tắt' }), 'true,true,Firewall policy');
+  eq(run({ ike: '1' }, { pfs: 'tắt' }), 'false,false,Phase 2 proposal'); eq(run({}, { p2: 'z' }), 'false,false,Phase 2 proposal');
+});
+
 test('SD-WAN: thứ tự chọn link', () => {
   const run = (mode, lats, thr = 10) => Net.sdwan({ mode, thr, sla: { lat: 100, jit: 30, loss: 2 }, members: lats.map((lat, i) => ({ n: 'ABC'[i], up: lat !== null, lat, jit: 1, loss: 0, cost: [10, 5, 7][i] })) }).wins.map(x => x.n).join('');
   eq(run('best', [100, 91]), 'A'); eq(run('best', [100, 90]), 'B'); eq(run('best', [100, 100], 0), 'A');

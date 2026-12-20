@@ -265,7 +265,7 @@ acl: {
     const r = Net.acl(s.rules, p), ok = r.act === 'permit';
     return verdict(ok, ok ? `PERMIT ở dòng ${r.i + 1}` : r.i < 0 ? 'DENY bởi implicit deny ở cuối ACL' : `DENY ở dòng ${r.i + 1}`)
       + `<ol class="steps">${s.rules.map((x, i) => { const l = r.log[i]; return `<li class="${!l ? 'out' : l.why ? 'mid' : ok ? 'ok' : 'bad'}"><b>${x.act} ${x.proto}</b> ${!l ? 'Không xét tới, đã khớp dòng trên.' : l.why ? `Không khớp: ${esc(l.why)}.` : 'Khớp, dừng tại đây.'}</li>`; }).join('')}<li class="${r.i < 0 ? 'bad' : 'out'}"><b>implicit deny</b> ${r.i < 0 ? 'Không dòng nào khớp nên rơi vào đây.' : 'Không xét tới.'}</li></ol>
-<h4>Cấu hình tương ứng</h4><pre>ip access-list extended LAB\n${esc(s.rules.map((x, i) => ` ${(i + 1) * 10} ${x.act} ${x.proto} ${x.src} ${x.dst}${x.port && /tcp|udp/.test(x.proto) ? ' eq ' + x.port : ''}`).join('\n'))}</pre>`;
+<h4>Cấu hình tương ứng</h4><pre>ip access-list extended LAB\n${esc(s.rules.map((x, i) => ` ${(i + 1) * 10} ${x.act} ${x.proto} ${x.src} ${x.dst}${x.port && /tcp|udp/.test(x.proto) ? ' eq ' + x.port : ''}`).join('\n'))}</pre>${s.rules.length ? '' : '<p class="note">Lab luôn tính implicit deny. Trên IOS, gắn một ACL chưa được tạo lên interface thì mọi gói đều qua.</p>'}`;
   },
   tasks: (t => [
     { id: 'a', story: 'Bạn đã viết dòng chặn Telnet, nhưng user vẫn telnet vào server được.',
@@ -383,7 +383,7 @@ ${chk('Route qua tunnel', k + '.route', s[k].route)}${chk('Policy LAN ↔ tunnel
   norm: s => ['a', 'b'].map(k => Object.fromEntries(Object.entries(s[k]).map(([n, v]) => [n, typeof v === 'boolean' ? v : String(v)]))),
   out: s => {
     const r = Net.vpn(...LABS.vpn.norm(s));
-    return `<div class="hops"><span>HQ</span><i class="${r.ok ? '' : 'cut'}"></i><span>Chi nhánh</span></div>` + verdict(r.ok, r.ok ? 'Traffic chạy qua tunnel' : `Dừng ở: ${r.steps.at(-1).name}`) + stepsHtml(r.steps);
+    return `<div class="hops"><span>HQ</span><i class="${r.ok ? '' : 'cut'}"></i><span>Chi nhánh</span></div>` + verdict(r.ok && !r.flap, r.flap ? 'Traffic đang chạy, nhưng tunnel sẽ rớt khi rekey vì PFS lệch' : r.ok ? 'Traffic chạy qua tunnel' : `Dừng ở: ${r.steps.at(-1).name}`) + stepsHtml(r.steps);
   },
   tasks: [
     { id: 'a', story: 'Tunnel HQ và chi nhánh không lên. Hai bên do hai người cấu hình.',
@@ -392,8 +392,8 @@ ${chk('Route qua tunnel', k + '.route', s[k].route)}${chk('Policy LAN ↔ tunnel
       t: 'Đưa Phase 1 lên.', hint: 'So proposal Phase 1 hai đầu.', ok: s => Net.vpn(...LABS.vpn.norm(s)).steps.some(x => x.name === 'Pre-shared key' && x.ok) },
     { id: 'b', story: 'Phase 1 đã lên nhưng hai bên vẫn chưa gửi được dữ liệu.',
       do: ['Sửa lần lượt theo chỗ đang dừng.', 'Selector hai bên phải là ảnh gương của nhau.'],
-      learn: 'Tunnel up chưa đủ: còn cần selector đối xứng, route và policy ở cả hai đầu.',
-      set: s => { s.b.p1 = s.a.p1; }, t: 'Cho traffic chạy thông hai đầu, với HQ giữ selector local 10.0.1.0/24.', hint: 'Sửa PFS, đảo selector ở chi nhánh, rồi thêm route.', ok: s => s.a.local === '10.0.1.0/24' && s.a.remote === '10.0.2.0/24' && Net.vpn(...LABS.vpn.norm(s)).ok },
+      learn: 'Tunnel up chưa đủ: còn cần selector đối xứng, route và policy ở cả hai đầu. Với IKEv2, PFS lệch không chặn tunnel lúc đầu mà làm nó rớt mỗi lần rekey.',
+      set: s => { s.b.p1 = s.a.p1; }, t: 'Cho traffic chạy thông và không rớt khi rekey, với HQ giữ selector local 10.0.1.0/24.', hint: 'Đảo selector ở chi nhánh, thêm route, rồi cho PFS hai đầu giống nhau.', ok: s => s.a.local === '10.0.1.0/24' && s.a.remote === '10.0.2.0/24' && (v => v.ok && !v.flap)(Net.vpn(...LABS.vpn.norm(s))) },
   ],
 },
 
@@ -520,7 +520,7 @@ mtu: {
   tasks: [
     { id: 'a', t: 'Tìm MTU thật của đường VPN bằng ping.', story: 'Không ai nhớ MTU của VPN là bao nhiêu. Bạn có thể tự đo từ máy người dùng.',
       do: ['Giảm số byte data cho tới khi ping có trả lời.', 'Tìm đúng số lớn nhất còn qua được.'],
-      learn: 'Số lớn nhất là 1418. Cộng 28 byte header ra MTU 1446, đúng mức AWS ghi cho Site-to-Site VPN.', hint: 'Thử 1400 thì qua, 1430 thì không. Chia đôi dần, đáp án là 1418.',
+      learn: 'Số lớn nhất là 1418. Cộng 28 byte header ra MTU 1446, mức tối đa AWS ghi cho Site-to-Site VPN. Thuật toán khác hoặc có NAT-T thì thấp hơn, nên phải đo.', hint: 'Thử 1400 thì qua, 1430 thì không. Chia đôi dần, đáp án là 1418.',
       open: ['ping'], ok: s => +s.size === s.path - 28 },
     { id: 'b', t: 'Cho server tự biết phải gửi gói nhỏ hơn.', story: 'Đội bảo mật chặn toàn bộ ICMP cho "an toàn". Từ đó web qua VPN bị treo.',
       do: ['Cho đúng loại ICMP cần thiết đi qua.', 'Không chỉnh MSS ở bước này.'],

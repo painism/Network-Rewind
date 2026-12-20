@@ -60,7 +60,7 @@ const Net = {
 
   // ---------- BGP ----------
   bgpSteps: [
-    ['weight', 'Weight cao nhất (chỉ Cisco, nội bộ router)', -1],
+    ['weight', 'Weight cao nhất (nội bộ router)', -1],
     ['lp', 'Local preference cao nhất', -1],
     ['aslen', 'AS path ngắn nhất', 1],
     ['origin', 'Origin thấp nhất (IGP < EGP < incomplete)', 1],
@@ -256,15 +256,17 @@ const Net = {
   vpn(a, b) {
     const steps = [];
     const chk = (name, ok, good, bad) => (steps.push({ name, ok, t: ok ? good : bad }), ok);
+    // IKEv2 không gửi PFS trong IKE_AUTH nên tunnel vẫn lên, tới rekey (CREATE_CHILD_SA) mới lộ lỗi
+    const pfs = a.pfs === b.pfs, late = !pfs && +a.ike === 2;
     const ok =
       chk('IKE version', a.ike === b.ike, `Hai đầu cùng IKE${a.ike}.`, 'Khác IKE version → gói IKE đầu tiên đã bị từ chối.') &&
       chk('Phase 1 proposal', a.p1 === b.p1 && a.dh === b.dh, 'Encryption, hash và DH group khớp.', 'Không có proposal chung. Log thường gặp: "no SA proposal chosen".') &&
       chk('Pre-shared key', a.psk !== '' && a.psk === b.psk, 'PSK khớp, hai đầu xác thực được nhau → Phase 1 up.', 'PSK lệch → xác thực thất bại, Phase 1 không lên.') &&
-      chk('Phase 2 proposal', a.p2 === b.p2 && a.pfs === b.pfs, 'Encryption và PFS khớp.', 'Phase 1 up nhưng Phase 2 down: proposal hoặc PFS lệch.') &&
+      chk('Phase 2 proposal', a.p2 === b.p2 && (pfs || late), late ? 'Encryption khớp. PFS lệch nhưng IKEv2 chưa báo lỗi lúc này: tunnel sẽ rớt khi rekey.' : 'Encryption và PFS khớp.', 'Phase 1 up nhưng Phase 2 down: proposal hoặc PFS lệch.') &&
       chk('Phase 2 selector', a.local === b.remote && a.remote === b.local, 'Local/remote hai đầu là ảnh gương của nhau → Phase 2 up.', 'Selector không đối xứng: local của đầu này phải là remote của đầu kia.') &&
       chk('Route', a.route && b.route, 'Hai đầu đều có route tới subnet bên kia qua tunnel.', 'Tunnel UP nhưng thiếu route → gói đi ra default route, không vào tunnel.') &&
       chk('Firewall policy', a.pol && b.pol, 'Policy LAN ↔ tunnel có đủ ở hai đầu → traffic chạy.', 'Tunnel UP, có route, nhưng thiếu policy LAN ↔ tunnel → bị implicit deny.');
-    return { ok, steps };
+    return { ok, steps, flap: ok && late };
   },
 
   // ---------- SD-WAN ----------

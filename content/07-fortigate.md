@@ -28,7 +28,7 @@ Thứ tự trên là bản rút gọn. Bản đầy đủ của Fortinet còn Do
 ## Firewall policy
 
 - Khớp theo: interface vào, interface ra, source (kèm user), destination, service, schedule.
-- Xét từ trên xuống, dừng ở dòng đầu khớp. Không khớp gì thì rơi vào **implicit deny, policy 0**.
+- Xét từ trên xuống, dừng ở dòng đầu khớp (policy có VIP là ngoại lệ, xem mục Deny policy và VIP). Không khớp gì thì rơi vào **implicit deny, policy 0**.
 - **Policy ID không phải thứ tự.** Thứ tự là vị trí trong danh sách.
 - Traffic tới **chính FortiGate** (GUI, SSH, ping, VPN) không đi qua firewall policy mà qua **local-in policy**, `allowaccess` và trusted host.
 
@@ -60,11 +60,15 @@ FortiGate kiểm tra có đường về source qua đúng interface gói đi và
 
 Case hay gặp: hai đường WAN, wan2 đặt **distance** cao hơn nên route không active, mọi gói từ Internet vào wan2 bị drop. Cách sửa: cùng distance, khác **priority**.
 
+Nguồn: [FortiOS 7.6: Routing concepts, Reverse path look-up](https://docs.fortinet.com/document/fortigate/7.6.0/administration-guide/139692/routing-concepts)
+
 [[hinh:fgt-vip-rpf]]
 
 ## Deny policy và VIP
 
-Policy deny với destination `all` có thể **không chặn** được traffic vào VIP, vì VIP được xử lý riêng. Bật `set match-vip enable` trong policy deny đó. Từ FortiOS 7.2.4, tuỳ chọn này bật sẵn cho policy deny **tạo mới**.
+Policy deny với destination `all` có thể **không chặn** được traffic vào VIP, vì policy có VIP, hoặc có bật `match-vip`, được **ưu tiên hơn** các policy khác dù nằm thấp hơn trong danh sách. Bật `set match-vip enable` trong policy deny đó. Từ FortiOS 7.2.4, tuỳ chọn này bật sẵn cho policy deny **tạo mới**.
+
+Nguồn: [FortiOS: Best practices cho policy](https://docs.fortinet.com/document/fortigate/7.4.0/best-practices/862226/policies)
 
 ## Security profile và SSL inspection
 

@@ -42,10 +42,10 @@ Thêm 12 [đề phỏng vấn thiết kế](content/interview.md) có đáp án 
 
 ## Giới hạn cần biết
 
-- Bài học do AI soạn, chưa có kỹ sư nào duyệt lại toàn bộ. Bài SD-WAN và FortiManager tổng hợp từ SD-WAN 7.0 và FortiManager 7.2 Study Guide của Fortinet, có ghi số trang. Các bài AWS viết theo tài liệu công khai của AWS, có link dưới từng mục. Ticket và đề phỏng vấn là tình huống tự dựng. Thấy sai thì mở issue hoặc sửa thẳng file bài.
+- Nội dung do AI soạn. Tháng 12/2026 đã rà soát bằng AI, đối chiếu tài liệu hãng, RFC và study guide. Chưa thử trên thiết bị thật, phần Wi-Fi còn vài chỗ chưa đối chiếu được. Bài SD-WAN và FortiManager tổng hợp từ SD-WAN 7.0 và FortiManager 7.2 Study Guide của Fortinet, có ghi số trang. Các bài AWS viết theo tài liệu công khai của AWS, có link dưới từng mục. Ticket và đề phỏng vấn là tình huống tự dựng. Thấy sai thì mở issue hoặc sửa thẳng file bài.
 - Lab là **mô phỏng rút gọn** để học nguyên lý, không thay được thiết bị thật, EVE-NG hay GNS3. Chỗ nào lược bớt đều có ghi chú ngay trong lab.
 - Lệnh viết cho Cisco IOS/IOS-XE và FortiOS 7.x. Kiểm tra lại với tài liệu đúng phiên bản trước khi gõ lên máy thật.
-- IP public trong ví dụ lấy từ dải dành cho tài liệu (RFC 5737).
+- IP public trong ví dụ lấy từ dải dành cho tài liệu (RFC 5737), trừ `8.8.8.8` là DNS thật của Google, dùng làm đích ping cho quen mắt.
 
 ## Đóng góp
 

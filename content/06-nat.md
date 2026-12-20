@@ -54,9 +54,11 @@ end
 
 Service trong policy phải là port **sau** khi đổi (443), vì DNAT chạy trước khi xét policy. Đây là cách làm mặc định, chưa bật Central NAT.
 
+Nguồn: [Fortinet: VIP đổi port thì policy khớp port sau khi NAT](https://community.fortinet.com/fortigate-3/when-using-port-forwarding-vip-policy-matches-the-port-after-nating-93273)
+
 ## Hairpin NAT
 
-User trong LAN truy cập server nội bộ bằng IP public. Nếu client và server cùng subnet mà chỉ DNAT, server trả lời thẳng cho client bằng IP private, client không nhận ra và bỏ gói. Cần SNAT thêm, hoặc dùng split DNS cho gọn.
+User trong LAN truy cập server nội bộ bằng IP public. Nếu client và server cùng subnet mà chỉ DNAT, server trả lời thẳng cho client bằng IP private, client không nhận ra và bỏ gói. Cần SNAT thêm, hoặc dùng split DNS cho gọn. FortiGate có tự SNAT trong trường hợp này hay không thì tài liệu Fortinet ghi khác nhau, nên thử trên đúng phiên bản đang dùng.
 
 [[hinh:nat-hairpin]]
 

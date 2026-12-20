@@ -13,7 +13,7 @@ labs: fmg
 
 Tài liệu hãng nhắm FMG vào hai nhóm:
 
-- Doanh nghiệp nhiều chi nhánh (retail, chuỗi cửa hàng): hàng chục đến hàng trăm FortiGate nhỏ. Kỹ thuật viên nạp một cấu hình tối thiểu đủ để firewall liên lạc về FMG. Phần còn lại do trung tâm vận hành đẩy xuống.
+- Doanh nghiệp nhiều chi nhánh (retail, chuỗi cửa hàng): rất nhiều FortiGate nhỏ, có khi hàng trăm. Kỹ thuật viên nạp một cấu hình tối thiểu đủ để firewall liên lạc về FMG. Phần còn lại do trung tâm vận hành đẩy xuống.
 - MSSP (nhà cung cấp dịch vụ bảo mật): mỗi khách hàng một vùng riêng, cần lưu revision và dọn object không còn dùng.
 
 Việc FMG làm được:
@@ -30,7 +30,7 @@ Có thể kết luận gì cho công việc: nếu chỉ có 2–3 firewall và 
 
 Vì FMG giữ cấu hình của mọi firewall, nó phải đặt trong mạng riêng, sau một firewall, chỉ mở những cổng cần thiết. Quản trị qua HTTPS hoặc SSH, giới hạn bằng trusted host. Cổng quản lý mặc định là port1, địa chỉ 192.168.1.99/24, tài khoản `admin` mật khẩu trống. Đổi mật khẩu ngay lần đầu đăng nhập.
 
-Nguồn: FortiManager 7.2 Study Guide, tr. 7–8, 13–14, 21–24, 32–33.
+Nguồn: FortiManager 7.2 Study Guide, tr. 7–8, 13–14, 21–24, 26, 32–33.
 
 ## Kiến trúc: FGFM, ba tầng dữ liệu
 
@@ -54,7 +54,7 @@ Kênh nói chuyện giữa FMG và FortiGate là **FGFM** (FortiGate to FortiMan
 - Trên FortiGate phải bật truy cập **FMG-Access** ở interface hướng về FMG.
 - Offline mode trên FMG tắt FGFM. Restore backup cũng làm việc này tạm thời.
 
-Khi đẩy cấu hình, FMG gửi cả lệnh `set` (áp thay đổi) lẫn lệnh `unset` (để gỡ). FortiGate áp lệnh `set` chỉ trong bộ nhớ, rồi thử lại FGFM. Nếu tunnel không lên lại, sau 15 phút (cố định, không chỉnh được) nó chạy `unset`. Nếu `rollback-allow-reboot` bật trên FMG mà tunnel vẫn chết, FortiGate khởi động lại để lấy cấu hình cũ từ file. Cơ chế này để khôi phục khi một thay đổi làm mất liên lạc với FMG.
+Khi đẩy cấu hình, FMG gửi cả lệnh `set` (áp thay đổi) lẫn lệnh `unset` (để gỡ). FortiGate áp lệnh `set` chỉ trong bộ nhớ, rồi thử lại FGFM. Nếu tunnel không lên lại, sau 15 phút (cố định, không chỉnh được) nó chạy `unset`. Nếu `rollback-allow-reboot` bật trên FMG (mặc định tắt) mà tunnel vẫn chết, FortiGate khởi động lại để lấy cấu hình cũ từ file. Cơ chế này để khôi phục khi một thay đổi làm mất liên lạc với FMG. Tài liệu 7.6 vẫn ghi 900 giây, tức 15 phút ([FGFM: ví dụ rollback](https://docs.fortinet.com/document/fortimanager/7.6.0/fortigate-fortimanager-communications-protocol-guide/679515/example)).
 
 Nguồn: FortiManager 7.2 Study Guide, tr. 16–17, 91, 142, 280–281, 306.
 
@@ -64,7 +64,7 @@ Nguồn: FortiManager 7.2 Study Guide, tr. 16–17, 91, 142, 280–281, 306.
 
 Điểm cần nhớ:
 
-- **Loại và phiên bản**: ADOM FortiGate gắn với một phiên bản FortiOS. Phiên bản này quyết định cú pháp CLI và schema database. Không sửa được sau khi tạo. Đừng đưa FortiGate phiên bản cao vào ADOM thấp.
+- **Loại và phiên bản**: ADOM FortiGate gắn với một phiên bản FortiOS. Phiên bản này quyết định cú pháp CLI và schema database. Không sửa trực tiếp được sau khi tạo, chỉ nâng lên bằng ADOM upgrade. Đừng đưa FortiGate phiên bản cao vào ADOM thấp.
 - **Cách chia**: ưu tiên loại thiết bị, rồi phiên bản firmware, sau đó mới tới vùng địa lý, khách hàng, người quản trị, production hay test.
 - **Hai phiên bản trong một ADOM** (ví dụ 7.0 và 7.2) là cách tạm khi đang nâng cấp, không phải trạng thái lâu dài. Nâng FMG không tự nâng ADOM.
 - **Nâng ADOM**: mỗi lần một phiên bản. Trước khi nâng, install hết thay đổi đang chờ cho đồng bộ. Sau khi nâng, chạy install preview để xem upgrade đã đổi gì. Nếu ADOM dùng object từ global ADOM thì nâng cả global ADOM cùng phiên bản, không thì mất cấu hình.
@@ -116,11 +116,11 @@ Trong wizard:
 - **Object conflict**: cùng tên khác giá trị. Cột Use Value From: mặc định chọn giá trị của FortiGate. Chọn FortiManager thì lần install tới ghi giá trị của FMG xuống firewall.
 - Cuối cùng tải **import report**. Báo cáo chỉ tải được ở trang cuối này.
 
-**Model device** là thiết bị khai trước khi máy tới. Liên kết bằng serial number (bắt buộc với FortiGate) hoặc pre-shared key nếu khai nhiều máy. Firewall phải có địa chỉ FMG trong central management. Khi nó lên mạng, FMG tự nhận và bạn install cấu hình đã chuẩn bị. Device blueprint (7.2) gói trước firmware, device group, template và policy package cho từng model để onboarding nhanh.
+**Model device** là thiết bị khai trước khi máy tới. Liên kết bằng serial number (bắt buộc với FortiGate) hoặc pre-shared key nếu khai nhiều máy. Firewall phải có địa chỉ FMG trong central management. Dùng pre-shared key thì còn phải chạy **lệnh register trên CLI của FortiGate**, kèm serial của FMG và key đó (tr. 131). Khi nó lên mạng, FMG tự nhận và bạn install cấu hình đã chuẩn bị. Device blueprint (7.2) gói trước firmware, device group, template và policy package cho từng model để onboarding nhanh.
 
 Về giấy phép: một cụm HA tính là một thiết bị, còn mỗi VDOM tính là một thiết bị. FMG xem cụm HA như một thiết bị, không kiểm tra HA có đồng bộ không. Cấu hình HA được đọc về nhưng không bị ghi đè khi install, và thay đổi HA không làm checksum đổi nên không gây out-of-sync.
 
-Nếu discover không thành, kiểm theo thứ tự: hai bên ping được nhau; offline mode đang tắt; cả hai chiều gói tin tới nơi (sniffer cả hai máy); user và mật khẩu đúng; FMG-Access bật ở interface hướng FMG; thiết bị đang nằm ở danh sách unauthorized; đồng hồ hai máy khớp.
+Nếu discover không thành, kiểm lần lượt: hai bên ping được nhau; offline mode đang tắt; cả hai chiều gói tin tới nơi (sniffer cả hai máy); user và mật khẩu đúng; FMG-Access bật ở interface hướng FMG; thiết bị đang nằm ở danh sách unauthorized; đồng hồ hai máy khớp.
 
 Nguồn: FortiManager 7.2 Study Guide, tr. 113–134, 137–138, 142–145.
 
@@ -149,7 +149,7 @@ FMG so sánh ba thứ với nhau: **running config** trên FortiGate, **revision
 - **Modified**: bạn đã sửa package trên FMG, chưa đẩy.
 - **Out-of-sync**: package không còn khớp với cấu hình policy và object trong revision mới nhất, vì có sửa cục bộ hoặc một lần install hỏng giữa chừng. Cách xử lý của hãng: retrieve, rồi import policy.
 - **Conflict**: sửa policy cục bộ chưa import, và cũng sửa trên FMG. Import package hoặc install, tuỳ thay đổi nào cần giữ.
-- **Unknown**: FMG không xác định được.
+- **Unknown**: FMG không xác định được. Tài liệu 7.6 nêu một ca hay gặp: cấu hình được retrieve về sau khi đã import hoặc install, ví dụ sau khi nâng FortiOS ([FortiManager 7.6: Policy package status](https://docs.fortinet.com/document/fortimanager/7.6.0/administration-guide/641479/viewing-policy-package-status)).
 
 Trạng thái policy package độc lập với Config Status. Bạn có thể thấy config đồng bộ mà package là Modified, nghĩa là chỉ policy cần đẩy.
 
@@ -172,7 +172,7 @@ Luồng chuẩn:
 5. **Install Preview**: xem đúng các lệnh sẽ gửi. Có thể tải file txt. Thấy khác ý định thì huỷ ở đây.
 6. Install. Xem **install log**: lệnh nào FortiGate nhận, lệnh nào từ chối. FMG tạo một revision mới.
 
-Ngoài ra: *Quick Install* bỏ qua preview và không huỷ được sau khi bắt đầu, chỉ dùng khi chắc chắn. *Re-install Policy* cài lại package đã gán, không hỏi gì, nhưng không dùng được khi trạng thái là Never Installed. Lần install policy đầu tiên thường có nhiều thay đổi, vì object bị đổi tên lúc import và object thừa bị gỡ. Có thể tạo ADOM revision hoặc đặt lịch install ngay trong wizard.
+Ngoài ra: *Quick Install* chỉ cài cấu hình **cấp thiết bị**, không cài policy. Nó bỏ qua preview và không huỷ được sau khi bắt đầu, chỉ dùng khi chắc chắn. *Re-install Policy* cài lại package đã gán, không hỏi gì nhưng vẫn xem trước được thay đổi. Nó không dùng được khi trạng thái là Never Installed. Lần install policy đầu tiên thường có nhiều thay đổi, vì object bị đổi tên lúc import và object thừa bị gỡ. Có thể tạo ADOM revision hoặc đặt lịch install ngay trong wizard.
 
 Hai điểm dễ thiệt hại:
 

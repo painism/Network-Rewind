@@ -403,7 +403,7 @@ const FIGURES = {
       { t: 'Cũng người đó thử vào thẳng DB nội bộ. Không có policy wan → lan nên firewall bỏ gói bằng implicit deny.', hot: ['fw'], flows: [{ path: 'net fw', t: 'tới DB', kind: 'bad' }] },
     ] },
     { t: 'Web bị chiếm', steps: [
-      { t: 'Ứng dụng cần gọi DB nên có đúng một policy dmz → lan: từ web tới db, TCP 3306. Chỉ mở đúng port giữa hai lớp kề nhau.', flows: [{ path: 'web fw db', t: 'tcp 3306', kind: 'ok' }] },
+      { t: 'Ứng dụng cần gọi DB nên có đúng một policy dmz → lan: từ web tới db, TCP 3306. Hình này là ứng dụng hai lớp. Nếu có ba lớp thì chỉ app server được gọi DB.', flows: [{ path: 'web fw db', t: 'tcp 3306', kind: 'ok' }] },
       { t: 'Giả sử web bị khai thác. Kẻ tấn công thử nhảy sang PC người dùng, firewall chặn vì không có policy. Từ DMZ chỉ chạm được DB qua đúng một port.', hot: ['fw'], flows: [{ path: 'web fw', t: 'SMB tới PC', kind: 'bad' }] },
     ] },
     { t: 'LAN đi ra', steps: [
@@ -593,7 +593,7 @@ const FIGURES = {
   views: [
     { t: 'Dựng tunnel', steps: [
       { t: '<b>Phase 1 (IKE SA)</b>: hai FortiGate xác thực nhau và dựng kênh điều khiển, qua UDP 500. Phải khớp IKE version, encryption, hash, DH group và PSK hoặc certificate.', flows: [{ path: 'fga ua:net ub:fgb', t: 'IKE UDP 500', kind: 'probe' }] },
-      { t: '<b>Phase 2 (IPsec SA)</b>: dựng kênh chở dữ liệu bên trong kênh trên. Phải khớp proposal, PFS và selector đối xứng: local của A là remote của B.', flows: [{ path: 'fga ua:net ub:fgb', t: 'Phase 2', kind: 'probe' }] },
+      { t: '<b>Phase 2 (IPsec SA)</b>: dựng kênh chở dữ liệu bên trong kênh trên. Phải khớp proposal, PFS và selector đối xứng: local của A là remote của B. Với IKEv2, PFS lệch chỉ lộ ra khi rekey.', flows: [{ path: 'fga ua:net ub:fgb', t: 'Phase 2', kind: 'probe' }] },
       { t: 'Tunnel up. Gói từ PC A tới PC B vào tunnel, được mã hoá thành ESP (IP protocol 50 khi không có NAT) rồi đi qua Internet.', flows: [{ path: 'pca fga tn:fgb pcb', t: '10.0.1.20 → 10.0.2.30', kind: 'ok' }] },
     ] },
     { t: 'Có NAT ở giữa', steps: [
@@ -676,7 +676,7 @@ const FIGURES = {
 },
 
 'advpn-shortcut': {
-  title: 'ADVPN: từ đi qua hub tới shortcut', h: 420,
+  title: 'ADVPN 1.0: từ đi qua hub tới shortcut', h: 420,
   nodes: {
     hub: { x: 220, y: 55, i: 'fw', t: 'FortiGate hub', sub: 'auto-discovery-sender', k: 'fw', w: 160, info: 'Hub thấy hai spoke nói chuyện với nhau thì gửi shortcut offer. Tunnel giữa hub và spoke gọi là parent.' },
     spa: { x: 90, y: 215, i: 'fw', t: 'Spoke A', sub: 'LAN 10.0.1.0/24', k: 'fw', info: 'Spoke có auto-discovery-receiver. Nhận offer và gửi query để dựng shortcut.' },
@@ -761,7 +761,7 @@ const FIGURES = {
     { t: 'Install làm mất tunnel', steps: [
       { t: 'FMG gửi cả lệnh <b>set</b> (áp thay đổi) lẫn <b>unset</b> (để gỡ). FortiGate áp lệnh set chỉ trong bộ nhớ rồi thử lại FGFM.', flows: [{ path: 'dev fgt', t: 'set + unset', kind: 'ok' }] },
       { t: 'Thay đổi vừa rồi làm mất liên lạc nên tunnel không lên lại.', off: ['fg'], hot: ['fgt'] },
-      { t: 'Sau <b>15 phút</b> (cố định) FortiGate chạy lệnh unset để quay về cấu hình cũ. Nếu <b>rollback-allow-reboot</b> bật mà tunnel vẫn chết, nó khởi động lại để lấy cấu hình cũ từ file.', off: ['fg'], sub: { fgt: 'unset sau 15 phút' }, hot: ['fgt'] },
+      { t: 'Sau <b>15 phút</b> (cố định) FortiGate chạy lệnh unset để quay về cấu hình cũ. Nếu <b>rollback-allow-reboot</b> bật (mặc định tắt) mà tunnel vẫn chết, nó khởi động lại để lấy cấu hình cũ từ file.', off: ['fg'], sub: { fgt: 'unset sau 15 phút' }, hot: ['fgt'] },
     ] },
   ],
 },
@@ -811,7 +811,7 @@ const FIGURES = {
     ] },
     { t: 'Xoá object đang dùng', steps: [
       { t: 'Bạn xoá BRANCH-LAN trong khi policy còn dùng nó. FMG cảnh báo và có nút <i>Where Used</i>. Bỏ qua cảnh báo thì object bị xoá.', off: ['obj'], hot: ['obj'] },
-      { t: 'Chỗ tham chiếu bị thay bằng object <b>none</b> (giá trị null). Install xong, policy đó chặn traffic ở mọi chi nhánh dùng nó.', off: ['obj'], sub: { bra: 'policy dùng none', brb: 'policy dùng none', brc: 'policy dùng none' }, hot: ['bra', 'brb', 'brc'] },
+      { t: 'Chỗ tham chiếu bị thay bằng object <b>none</b> (giá trị null). Install xong, traffic khớp policy đó bị chặn ở mọi chi nhánh, trừ khi có policy khác rộng hơn cho qua.', off: ['obj'], sub: { bra: 'policy dùng none', brb: 'policy dùng none', brc: 'policy dùng none' }, hot: ['bra', 'brb', 'brc'] },
     ] },
   ],
 },
@@ -837,10 +837,10 @@ const FIGURES = {
     { t: 'Có 802.11k, v, r', steps: [
       { t: 'AP1 hỗ trợ roam bằng 11k (đưa danh sách AP lân cận, đỡ phải scan) và 11v (gợi ý chuyển sang AP tốt hơn). Đây chỉ là gợi ý.', label: { a1: 'RSSI -78', a2: 'RSSI -55' }, flows: [{ path: 'ap1 a1:lap', t: '11k, 11v', kind: 'probe' }] },
       { t: 'Laptop chuyển sang AP2 bằng <b>802.11r</b> (Fast Transition), bỏ bước handshake đầy đủ. Lần roam không phải qua RADIUS lại, hợp với voice.', label: { a1: 'RSSI -78', a2: 'RSSI -55' }, flows: [{ path: 'lap ap2', t: 'FT', kind: 'ok' }] },
-      { t: 'Cái giá: một số laptop đời cũ không nhận được beacon có 802.11r nên không vào được SSID. Thử tắt 11r hoặc dùng chế độ adaptive/mixed.', flows: [{ path: 'lap ap2', t: 'không kết nối', kind: 'bad' }], hot: ['lap'] },
+      { t: 'Cái giá: một số laptop đời cũ không nhận được beacon có 802.11r nên không vào được SSID. Thử tắt 11r hoặc dùng chế độ mixed.', flows: [{ path: 'lap ap2', t: 'không kết nối', kind: 'bad' }], hot: ['lap'] },
     ] },
     { t: 'Sticky client', steps: [
-      { t: 'Laptop đã xa AP1 (RSSI -78) và đứng ngay cạnh AP2 (RSSI -55), nhưng vẫn bám AP1. Tốc độ thấp, và client này kéo cả cell xuống.', label: { a1: 'RSSI -78', a2: 'RSSI -55' }, flows: [{ path: 'lap ap1', t: 'vẫn bám AP1', kind: 'bad' }], hot: ['lap'] },
+      { t: 'Laptop đã xa AP1 (RSSI -78) và đứng ngay cạnh AP2 (RSSI -55), nhưng vẫn bám AP1. Tốc độ thấp nên nó chiếm nhiều airtime, các client khác còn ít thời gian để truyền.', label: { a1: 'RSSI -78', a2: 'RSSI -55' }, flows: [{ path: 'lap ap1', t: 'vẫn bám AP1', kind: 'bad' }], hot: ['lap'] },
       { t: 'AP chỉ <b>gợi ý</b> bằng 11v. Client là bên quyết định nên có thể phớt lờ. Client sticky bám AP xa là lỗi phổ biến.', label: { a1: 'RSSI -78', a2: 'RSSI -55' }, flows: [{ path: 'ap1 a1:lap', t: 'gợi ý 11v', kind: 'probe' }], hot: ['lap'] },
     ] },
   ],
@@ -870,7 +870,7 @@ const FIGURES = {
     ] },
     { t: 'Chọn kênh 1 và 3', steps: [
       { t: 'AP1 kênh 1 và AP2 kênh 3: lệch kênh nhưng phổ vẫn chồng lên nhau. Đây là <b>adjacent-channel</b>.', sub: { ap1: 'kênh 1', ap2: 'kênh 3', ap3: 'kênh 11' }, off: ['x13', 'x23'], label: { x12: 'chồng phổ', x13: 'khác kênh', x23: 'khác kênh' }, hot: ['ap1', 'ap2'] },
-      { t: 'Hai AP không chờ nhau mà phát đè lên nhau, gây lỗi gói thật. Xấu hơn co-channel. Nên dùng kênh 1, 6, 11 chứ đừng đặt kênh lệch nhau.', sub: { ap1: 'kênh 1', ap2: 'kênh 3', ap3: 'kênh 11' }, off: ['x13', 'x23'], label: { x12: 'chồng phổ', x13: 'khác kênh', x23: 'khác kênh' }, flows: [{ path: 'c1 ap1', t: 'lỗi gói', kind: 'bad' }, { path: 'c2 ap2', t: 'lỗi gói', kind: 'bad' }], hot: ['ap1', 'ap2'] },
+      { t: 'Hai AP không chờ nhau mà phát đè lên nhau, gây lỗi gói. Nên dùng kênh 1, 6, 11 chứ đừng đặt kênh lệch nhau.', sub: { ap1: 'kênh 1', ap2: 'kênh 3', ap3: 'kênh 11' }, off: ['x13', 'x23'], label: { x12: 'chồng phổ', x13: 'khác kênh', x23: 'khác kênh' }, flows: [{ path: 'c1 ap1', t: 'lỗi gói', kind: 'bad' }, { path: 'c2 ap2', t: 'lỗi gói', kind: 'bad' }], hot: ['ap1', 'ap2'] },
     ] },
   ],
 },

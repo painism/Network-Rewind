@@ -43,16 +43,20 @@ Nguồn: [Microsoft: Credential Guard considerations and known issues](https://l
 
 - **UDP 1812**: authentication. **UDP 1813**: accounting (cổng cũ 1645/1646 vẫn gặp).
 - **CoA** (Change of Authorization): RADIUS server chủ động gửi lệnh tới authenticator để đổi role, ngắt phiên (Disconnect). Hướng ngược với Access-Request, nên firewall phải mở **chiều từ server về WLC**.
-- Port CoA: thiết bị Cisco mặc định nghe **UDP 1700**, nhiều hãng khác dùng **UDP 3799**. Port khai trên RADIUS server phải khớp với port thiết bị đang nghe, nhất là khi ghép ClearPass với controller Cisco.
+- Port CoA: thiết bị Cisco thường dùng **UDP 1700**, còn port chuẩn theo RFC 5176 là **UDP 3799**. Port khai trên RADIUS server phải khớp với port thiết bị đang nghe, nhất là khi ghép ClearPass với controller Cisco.
 - Gán VLAN bằng 3 attribute trong Access-Accept (RFC 3580):
   - **Tunnel-Type** = VLAN (13)
   - **Tunnel-Medium-Type** = IEEE-802 (6)
   - **Tunnel-Private-Group-ID** = số VLAN hoặc tên VLAN (chuỗi)
 - **Filter-Id**: tên danh sách lọc (ACL) áp cho phiên. Cisco dùng để gọi ACL, Aruba thường dùng role.
-- **Aruba-User-Role**: attribute riêng của Aruba (VSA) để gán role. Role lấy từ VSA ưu tiên hơn role khác.
-- Server trả VLAN mà WLC không có VLAN đó hoặc không bật override: client vào sai VLAN hoặc không vào được.
+- **Aruba-User-Role**: attribute riêng của Aruba (VSA) để gán role. Thứ tự ưu tiên khi có nhiều nguồn role:
+  - **AOS 8**, từ thấp tới cao: initial role (trước khi xác thực), user-derived role, default role của phương thức xác thực, server-derived role, rồi Aruba VSA.
+  - **AOS 10 tunnel/mixed** (gateway quyết định), từ cao xuống thấp: VSA, server derivation rule, user derivation rule, default role.
+  - **AOS 10 bridge** (AP quyết định) thì ngược: role assignment rule thắng VSA.
+  - Server chỉ trả Access-Accept mà không kèm role: client nhận default role của 802.1X. Client vào mạng được nhưng sai quyền thì xem chỗ này trước.
+- Hai lỗi VLAN khác nhau trên Catalyst 9800: **không bật override** thì client vào VLAN mặc định của policy profile. Có bật override mà **VLAN server trả về không có trên WLC** thì client bị loại (excluded), không vào được mạng.
 
-Nguồn: [RFC 2868](https://www.rfc-editor.org/rfc/rfc2868.html), [Meraki: CoA với RADIUS](https://documentation.meraki.com/MS/Access_Control/Change_of_Authorization_with_RADIUS_%28CoA%29_on_MS_Switches), [RFC 3580](https://www.rfc-editor.org/rfc/rfc3580), [Aruba: Workflow for Assigning a User Role](https://arubanetworking.hpe.com/techdocs/Archived/AOS-8/ArubaOS_8.9.0_Web_Help/Content/arubaos-solutions/roles-policies/assi-user-role.htm)
+Nguồn: [RFC 2868](https://www.rfc-editor.org/rfc/rfc2868.html), [Meraki: CoA với RADIUS](https://documentation.meraki.com/MS/Access_Control/Change_of_Authorization_with_RADIUS_%28CoA%29_on_MS_Switches), [RFC 3580](https://www.rfc-editor.org/rfc/rfc3580), [Aruba: Workflow for Assigning a User Role](https://arubanetworking.hpe.com/techdocs/Archived/AOS-8/ArubaOS_8.9.0_Web_Help/Content/arubaos-solutions/roles-policies/assi-user-role.htm), [HPE Aruba: role ở AOS 10 tunnel](https://arubanetworking.hpe.com/techdocs/aos/aos10/design/roles/tunnel-fwd/), [HPE Aruba: role ở AOS 10 bridge](https://arubanetworking.hpe.com/techdocs/aos/aos10/design/roles/bridge-fwd/)
 
 ## Cấu hình tối giản trên Catalyst 9800 (IOS-XE)
 
@@ -79,11 +83,12 @@ wireless profile policy POL-CORP
 ```
 
 - `aaa-override` ở policy profile là chỗ attribute từ RADIUS (VLAN, ACL) được áp. Thiếu `aaa authorization network default group ...` thì controller không áp thiết lập từ RADIUS.
+- Làm guest portal (CWA) thì thêm lệnh `nac` dưới `aaa-override`. Thiếu nó, WLC không áp được CoA mà server gửi về sau khi khách đăng nhập.
 - Sau đó còn phải ghép WLAN với policy profile trong **policy tag**, rồi gắn tag cho AP. Thiếu bước này thì AP không phát SSID.
-- Từ 17.6.1 có `aaa-override vlan fallback`, dùng khi VLAN mà server trả về không có trên controller (theo thảo luận trên Cisco Community).
+- Từ 17.6.1 có `aaa-override vlan fallback`, dùng khi VLAN mà server trả về không có trên controller: client về VLAN của policy profile thay vì bị loại ([Cisco: Fallback for AAA-overridden VLAN](https://www.cisco.com/c/en/us/td/docs/wireless/controller/9800/26-1/configuration-guide/wl-26-1-cg/configuring-wlan-security/info-vlan-fallback-aaa-overridden-vlan.html)).
 - Cú pháp thay đổi theo bản IOS-XE (17.4 trở lên cần thêm server key cho CoA). Kiểm tra command reference.
 
-Nguồn: [Cisco: Configure 802.1X on Catalyst 9800](https://www.cisco.com/c/en/us/support/docs/wireless/catalyst-9800-series-wireless-controllers/213919-configure-802-1x-authentication-on-catal.html), [Cisco: AAA override](https://www.cisco.com/c/en/us/td/docs/wireless/controller/9800/26-1/configuration-guide/wl-26-1-cg/configuring-wlan-security/aaa-override.html)
+Nguồn: [Cisco: CWA trên Catalyst 9800 và ISE](https://www.cisco.com/c/en/us/support/docs/wireless/catalyst-9800-series-wireless-controllers/213920-central-web-authentication-cwa-on-cata.html), [Cisco: NAC State và CoA trên 9800](https://www.cisco.com/c/en/us/support/docs/wireless/catalyst-9800-series-wireless-controllers/217931-configure-9800-wlc-and-aruba-clearpass.html), [Cisco: Configure 802.1X on Catalyst 9800](https://www.cisco.com/c/en/us/support/docs/wireless/catalyst-9800-series-wireless-controllers/213919-configure-802-1x-authentication-on-catal.html), [Cisco: AAA override](https://www.cisco.com/c/en/us/td/docs/wireless/controller/9800/26-1/configuration-guide/wl-26-1-cg/configuring-wlan-security/aaa-override.html)
 
 ## Cấu hình trên Aruba (AOS 8, khung)
 
@@ -93,36 +98,54 @@ aaa authentication-server radius ISE-or-CPPM
  key SecretExample
 aaa server-group SG-RADIUS
  auth-server ISE-or-CPPM
-aaa authentication dot1x DOT1X-CORP
 aaa profile AAA-CORP
- authentication-dot1x DOT1X-CORP
+ authentication-dot1x default
+ dot1x-default-role authenticated
  dot1x-server-group SG-RADIUS
+wlan ssid-profile SSID-CORP
+ essid CORP
+ opmode wpa2-aes
+vlan 10
 wlan virtual-ap VAP-CORP
  aaa-profile AAA-CORP
+ ssid-profile SSID-CORP
+ vlan 10
+ap-group APG-CORP
+ virtual-ap VAP-CORP
 ```
 
-- Đây là khung để thấy các mảnh nối với nhau, chưa chạy thử trên máy thật. Đối chiếu với CLI reference đúng bản AOS trước khi dùng. SSID profile và VLAN cũng được gắn vào virtual AP.
+- Các lệnh trên khớp với cấu hình chạy trên Mobility Master ảo trong một khoá học ACMA bên ngoài, quay năm 2021. Chưa tự chạy thử trên máy thật. Đối chiếu với CLI reference đúng bản AOS trước khi dùng.
+- Thứ tự ghép: server, server group, AAA profile, SSID profile, virtual AP, AP group. Thiếu bước AP group thì AP không phát SSID.
+- `authenticated` là role có sẵn và mở rộng quyền. Chạy thật thì thay bằng role riêng.
+- `opmode wpa2-aes` là WPA2-Enterprise. Bản dùng PSK là `wpa2-psk-aes`.
 - Role gán bằng attribute **Aruba-User-Role** từ ClearPass, hoặc luật cục bộ (server-derived rule).
-- Với AOS 10 (Central), cấu hình bằng giao diện: server group, WLAN, rồi chọn role.
+- Với AOS 10 (Central), cấu hình bằng giao diện: trong WLAN chọn bảo mật Enterprise, chọn RADIUS server (primary, secondary hoặc server group), rồi ở phần Access chọn Role Based và thêm role assignment rule. Luật khớp đầu tiên được áp. Tên menu đổi theo bản Central.
 - Bridge mode: RADIUS thấy IP từng AP. Tunnel/mixed: thấy IP gateway.
 
 Nguồn: [Aruba: Configuring Server Groups](https://arubanetworking.hpe.com/techdocs/ArubaOS/AOS_8x_WebHelp/Content/arubaos-solutions/auth-servers/conf-serv-grps.htm)
 
 ## MAB, guest portal và iPSK
 
-- **MAB** (MAC Authentication Bypass): với máy không có supplicant (máy in, IoT), dùng MAC làm tên và mật khẩu. Yếu vì MAC giả được, nên gán quyền hạn chế.
+- **MAB** (MAC Authentication Bypass): với máy không có supplicant (máy in, IoT), mặc định dùng MAC làm tên và mật khẩu, kèm MAC trong Calling-Station-Id. Thiết bị Cisco còn đặt Service-Type = Call-Check để server phân biệt MAB với 802.1X ([Cisco: MAB Deployment Guide](https://www.cisco.com/c/en/us/td/docs/solutions/Enterprise/Security/TrustSec_1-99/MAB/MAB_Dep_Guide.pdf)). Yếu vì MAC giả được, nên gán quyền hạn chế.
 - **Guest portal (CWA, Central Web Authentication)**: SSID mở hoặc MAB, RADIUS trả **URL redirect** và ACL cho phép tới portal. Người dùng đăng nhập trên portal, server gửi **CoA** để cấp quyền thật. ISE có sẵn portal. Aruba dùng **ClearPass Guest**.
-- Hay hỏng ở CWA: không có CoA (firewall, key khác), ACL redirect sai, DNS.
-- **iPSK/MPSK**: mỗi nhóm (hoặc mỗi thiết bị) một PSK riêng trên cùng SSID, RADIUS trả đúng VLAN/role theo PSK. Hợp IoT không hỗ trợ 802.1X. Tên gọi khác nhau theo hãng: Cisco iPSK, Aruba MPSK.
+- Hay hỏng ở CWA: không có CoA (firewall, key khác, policy profile thiếu `nac`), ACL redirect sai, DNS.
+- **iPSK/MPSK**: mỗi nhóm (hoặc mỗi thiết bị) một PSK riêng trên cùng SSID. Hợp IoT không hỗ trợ 802.1X. Cisco gọi là iPSK, Aruba gọi là MPSK.
+  - Cách chạy với RADIUS: controller/AP gửi MAC của client, server nhận ra thiết bị rồi **trả về PSK** của nó, kèm VLAN hoặc role nếu có. Client phải gõ đúng PSK đó.
+  - Vì nhận diện bằng MAC nên phải tắt MAC ngẫu nhiên trên thiết bị.
+  - Cisco 9800 cần: MAC filtering trên WLAN, `aaa-override` trên policy profile, và server trả `cisco-av-pair` gồm `psk-mode` và `psk`.
+  - Aruba có thêm **MPSK-Local**: khai PSK và role ngay trên WLAN, tối đa 24 PSK mỗi SSID, không cần ClearPass. MPSK chạy với WPA2-PSK (AES).
+
+Nguồn: [Cisco: iPSK trên Catalyst 9800 với ISE](https://www.cisco.com/c/en/us/support/docs/wireless/catalyst-9800-series-wireless-controllers/216130-configure-catalyst-9800-wlc-ipsk-with-ci.html), [HPE Aruba: MPSK in WLAN SSID](https://arubanetworking.hpe.com/techdocs/central/2.5.8/content/aos10x/cfg/aps/wpa2_mpsk.htm), [HPE Aruba: MPSK Local](https://arubanetworking.hpe.com/techdocs/Archived/central/2.5.5/content/aos10x/cfg/conf_mpsk_local.htm)
 
 [[hinh:radius-coa-guest]]
 
 ## Dự phòng khi RADIUS chết
 
 - Khai **nhiều RADIUS server** trong group (primary, secondary). Authenticator đánh dấu server chết sau một số lần timeout, rồi chuyển server kế.
-- **Dead time**: khoảng chờ trước khi thử lại server đã chết. Quá dài thì kéo dài sự cố, quá ngắn thì flap.
-- Cisco có **automate-tester** (gửi request giả để biết server sống). Dùng với tài khoản test riêng.
-- **Critical/local**: khi mọi server chết, cho client đã xác thực tiếp tục, hoặc FlexConnect/AP dùng xác thực cục bộ. Cisco có tài liệu **AAA authentication survivability cache**. Đây là thiết kế phải làm từ đầu, không vá sau.
+- **Dead time**: khoảng chờ trước khi thử lại server đã chết. Quá dài thì server đã sống lại mà chưa được dùng, quá ngắn thì cứ thử lại server còn chết.
+- Cisco có **automate-tester** (gửi request giả để biết server sống). Nên dùng tên user không có thật trên server: server trả Reject vẫn chứng tỏ nó còn sống.
+- Trên 9800, server chỉ bị coi là chết khi thoả **cả hai** điều kiện của `dead-criteria`: thời gian và số lần thử ([Cisco: AAA Dead-Server Detection](https://www.cisco.com/c/en/us/td/docs/wireless/controller/9800/17-6/config-guide/b_wl_17_6_cg/m_aaa_dead_server_detection.html)).
+- **Critical/local**: khi mọi server chết, cho client đã xác thực tiếp tục, hoặc FlexConnect/AP dùng xác thực cục bộ. Catalyst 9800 có [**AAA cache**](https://www.cisco.com/c/en/us/support/docs/wireless/catalyst-9800-series-wireless-controllers/225368-understand-and-configure-aaa-cache-for.html) từ IOS XE 17.18.1, chỉ giúp client đã xác thực trước đó và còn trong cache. Đây là thiết kế phải làm từ đầu, không vá sau.
 - Dự phòng cho từng site: server RADIUS cục bộ ở chi nhánh lớn, hoặc đường WAN kép.
 
 ## Quy trình debug
@@ -143,7 +166,7 @@ show aaa authentication-server radius statistics
 show user-table
 ```
 
-- Các lệnh trên chưa được đối chiếu hết với tài liệu từng phiên bản. Gõ `?` để xem cú pháp trên máy của bạn.
+- Các lệnh trên có trong tài liệu Cisco và HPE Aruba, nhưng chưa chạy thử trên máy thật. Gõ `?` để xem cú pháp đúng bản của bạn.
 - Shared secret sai: server ghi "bad authenticator" hoặc "invalid message authenticator". Đây là lỗi hay bị bỏ qua.
 
 # Quiz
