@@ -1,0 +1,91 @@
+:root {
+  color-scheme: light dark;
+  --ice: light-dark(#dff1f7, #0a2f3d); --bg: light-dark(#fff, #06222e); --ink: light-dark(#06222e, #e6f4f9); --soft: light-dark(#46616d, #a3c0cc);
+  --line: light-dark(#b9d3dd, #285060); --hot: light-dark(#c4004f, #ff6ba3); --hotbg: light-dark(#c4004f, #ff6ba3); --onhot: light-dark(#fff, #06222e);
+  --ok: light-dark(#0b6b45, #7fe0b2); --okbg: light-dark(#dcf5e8, #0d4434); --bad: light-dark(#a3123a, #ffa3b8); --badbg: light-dark(#fde6eb, #511a2c);
+}
+:root[data-theme=light] { color-scheme: light } :root[data-theme=dark] { color-scheme: dark }
+* { box-sizing: border-box; min-width: 0 }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.6 Inter, "Segoe UI", system-ui, sans-serif; overflow-x: clip }
+h1, h2, h3, .brand, .portcell b { font-family: "Space Grotesk", "Segoe UI", sans-serif; line-height: 1.15; text-wrap: balance }
+h1 { font-size: clamp(32px, 5vw, 48px); margin: 0 0 12px; font-weight: 700 } h2 { font-size: 24px; margin: 36px 0 12px } h3, h4 { font-size: 17px; margin: 20px 0 8px }
+h1:focus, h2:focus, main:focus { outline: none }
+a { color: var(--hot) } p, ul, ol { margin: 0 0 14px } li { margin-bottom: 5px }
+.wrap { max-width: 1240px; margin: auto; padding-inline: max(16px, 4vw) } .narrow { max-width: 860px } main > .wrap { padding-block: 32px 64px }
+:focus-visible { outline: 3px solid var(--hot); outline-offset: 2px }
+.skip { position: absolute; left: -999px } .skip:focus { left: 8px; top: 8px; background: var(--bg); padding: 10px; z-index: 9 }
+
+header { background: var(--bg); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 5 }
+header .wrap { display: flex; flex-wrap: wrap; gap: 0 24px; align-items: center; justify-content: space-between }
+.brand { font-weight: 700; font-size: 18px; color: var(--ink); text-decoration: none; padding: 12px 0 } header nav { display: flex; gap: 4px }
+header nav a { color: var(--ink); text-decoration: none; padding: 12px 10px; font-weight: 600 } header nav a[aria-current] { box-shadow: inset 0 -3px var(--hot) }
+
+button, .btn { font: inherit; font-weight: 600; color: var(--ink); background: var(--bg); border: 1.5px solid var(--soft); border-radius: 8px; padding: 9px 16px; min-height: 44px; cursor: pointer; text-decoration: none; display: inline-block }
+button:hover:not(:disabled), .btn:hover { border-color: var(--hot) } button:disabled { cursor: default; opacity: .45 }
+.go { background: var(--hotbg); border-color: var(--hotbg); color: var(--onhot) } .go:hover { filter: brightness(1.12) }
+
+/* Trang chủ: patch panel */
+.hero { background: var(--ice); padding-block: clamp(28px, 5vw, 60px) } .hero .wrap { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 40px; align-items: center }
+.lead p { font-size: 18px; max-width: 46ch } .lead .btn { margin: 0 6px 8px 0; font-size: 16px }
+.panel { background: #06222e; color: #e6f4f9; border-radius: 12px; padding: 10px; box-shadow: 0 14px 0 -6px #04161e; border: 1px solid #285060 }
+.unit { padding: 12px 14px 14px; border-radius: 6px } .unit + .unit { border-top: 1px solid #285060 } .unit h2 { font-size: 15px; margin: 0 0 10px; color: #a3c0cc }
+.ports { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px }
+.portcell { color: inherit; text-decoration: none; display: grid; justify-items: center; gap: 3px; padding: 8px 2px; border-radius: 8px; text-align: center; position: relative }
+.portcell:hover { background: #123d4d } .portcell svg { width: min(64px, 90%) } .portcell path { fill: #020d12; stroke: #8fb3c1; stroke-width: 2.5 } .portcell .pins { stroke: #d8b65a; stroke-width: 3 }
+.portcell b { font-size: 15px } .portcell small { font-size: 13px; color: #a3c0cc }
+.led { width: 12px; height: 12px; border-radius: 50%; background: #285060 } .led.some { background: #ff6ba3; box-shadow: 0 0 8px #ff6ba3 } .led.full { background: #6ff0b0; box-shadow: 0 0 8px #6ff0b0 }
+.road { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr)); gap: 4px 32px }
+.road li { border-bottom: 1px solid var(--line); padding: 12px 0; display: grid; gap: 8px; align-content: space-between } .road a { color: inherit; text-decoration: none; display: grid; gap: 3px } .road a:hover b { color: var(--hot) } .road span { color: var(--soft) }
+progress { width: 100%; height: 6px; appearance: none; border: 0; background: var(--line); border-radius: 3px; overflow: hidden }
+progress::-webkit-progress-bar { background: var(--line) } progress::-webkit-progress-value { background: var(--hot) } progress::-moz-progress-bar { background: var(--hot) }
+.danger { margin-top: 40px }
+
+/* Bài học */
+.split { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 48px } .side { position: sticky; top: 76px; align-self: start; display: grid }
+.side a { color: var(--soft); text-decoration: none; padding: 9px 12px; border-radius: 6px } .side a:hover { color: var(--hot) } .side a[aria-current] { background: var(--ice); color: var(--ink); font-weight: 700 }
+.crumb { color: var(--soft); margin-bottom: 6px; font-size: 15px } .crumb:empty { display: none } .sum { font-size: 18px; color: var(--soft) }
+.tabs { display: flex; gap: 4px; align-items: center; border-bottom: 2px solid var(--line); margin-top: 20px } .tabs button { border: 0; border-radius: 0; margin-bottom: -2px; padding-inline: 12px } .tabs [aria-selected=true] { box-shadow: inset 0 -3px var(--hot); color: var(--hot) } #prog { margin-left: auto; color: var(--soft); font-weight: 600 }
+.lesson { max-width: 74ch } .lesson li::marker { color: var(--hot); font-weight: 700 }
+pre { background: #06222e; color: #dff1f7; border: 1px solid #285060; padding: 14px 16px; border-radius: 8px; overflow-x: auto; font: 14px/1.6 Consolas, "Cascadia Mono", monospace; margin: 0 0 16px }
+code { font: .92em Consolas, "Cascadia Mono", monospace; background: var(--ice); padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere } pre code { background: none; padding: 0; font: inherit; overflow-wrap: normal }
+.copy { min-height: 36px; padding: 4px 12px; font-size: 14px; margin-bottom: 6px }
+.scroll { overflow-x: auto; margin-bottom: 16px } table { border-collapse: collapse; width: 100% } th, td { text-align: left; padding: 9px 14px 9px 0; border-bottom: 1px solid var(--line) } th { color: var(--soft) } .hl { background: var(--okbg) }
+
+/* Lab */
+.lab + .lab { margin-top: 48px } .tasks { list-style: none; padding: 14px 18px; background: var(--ice); border-radius: 10px } .tasks li { display: flex; gap: 12px; align-items: center; min-height: 48px; margin: 0 } .tasks li > span:nth-child(2) { flex: 1 } .tasks b { color: var(--ok) } .tasks em { display: block; color: var(--soft) }
+.box { flex: none; width: 22px; height: 22px; border: 2px solid var(--soft); border-radius: 5px; display: grid; place-items: center; line-height: 1; font-weight: 700 } .ok > .box { background: var(--ok); border-color: var(--ok); color: var(--bg) }
+.tasks button { flex: none; background: none }
+.bench { display: grid; gap: 24px; margin-block: 20px }
+fieldset { border: 0; border-top: 1px solid var(--line); margin: 0 0 12px; padding: 10px 0 0 } legend { font-weight: 700; padding: 0 10px 0 0 }
+.fields, .row, .links { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: end } .row { padding: 10px 0; border-bottom: 1px dashed var(--line); margin-bottom: 8px } .links { gap: 12px 28px } .links div { display: flex; gap: 10px; align-items: end }
+.form label { display: grid; gap: 3px; font-size: 14px; color: var(--soft); flex: 1 1 130px; max-width: 250px } .form input, .form select { font: 16px/1.3 Inter, "Segoe UI", sans-serif; color: var(--ink); background: var(--bg); border: 1.5px solid var(--soft); border-radius: 6px; padding: 8px 10px; min-height: 44px; width: 100% }
+.form label:has(input:not([type])) { flex-basis: 200px }
+.form input[type=number] { min-width: 84px } .form label:has([type=number]) { flex: 0 1 112px } .form input[type=range] { padding: 0; accent-color: var(--hot); border: 0 }
+.form .chk { display: flex; align-items: center; gap: 8px; min-height: 44px; flex: 0 0 auto; color: var(--ink); font-size: 15px; cursor: pointer } .chk input { width: 20px !important; min-height: 20px !important; height: 20px; accent-color: var(--hot) }
+.n { align-self: center; width: 20px; color: var(--hot) } .wide { width: 64px } .ops { display: flex; gap: 4px; margin-left: auto } .ops button { padding: 6px 12px }
+.quick { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 12px } .note { color: var(--soft); font-size: 15px; margin-block: 8px } .two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 12px 32px }
+.live { position: sticky; bottom: 10px; width: 100%; text-align: left; margin-top: 14px; background: var(--okbg); border-color: var(--ok); color: var(--ok); box-shadow: 0 4px 16px #0003 } .live.bad { background: var(--badbg); border-color: var(--bad); color: var(--bad) } .live[hidden] { display: none } .out { scroll-margin-top: 110px }
+.out { border-top: 3px solid var(--ink); padding-top: 16px }
+.verdict { font-weight: 600; padding: 12px 16px; border-radius: 8px } .verdict.ok { background: var(--okbg); color: var(--ok) } .verdict.bad { background: var(--badbg); color: var(--bad) } .warn { background: var(--badbg); color: var(--bad); padding: 10px 16px; border-radius: 8px }
+.steps { list-style: none; padding: 0 } .steps li { padding: 9px 0 9px 26px; border-bottom: 1px solid var(--line); margin: 0; position: relative } .steps li::before { content: ""; position: absolute; left: 3px; top: 16px; width: 12px; height: 12px; border-radius: 50%; background: var(--line) }
+.steps .ok::before { background: var(--ok) } .steps .bad::before { background: var(--bad); border-radius: 2px } .steps .mid::before { background: var(--soft) } .steps .out { color: var(--soft); border-top: 0; padding-top: 9px } .steps .bad b { color: var(--bad) } .steps code { display: block; margin-top: 4px; width: fit-content; max-width: 100% }
+.hops { display: flex; align-items: center; margin: 4px 0 18px; text-align: center } .hops span { border: 2px solid var(--ink); border-radius: 8px; padding: 10px 14px; font-weight: 600; flex: none; max-width: 32% } .hops .fw { background: var(--ink); color: var(--bg) } .hops i { flex: 1; min-width: 10px; max-width: 160px; border-top: 4px solid var(--ok) } .hops .cut { border-top: 4px dashed var(--bad) }
+.bits { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px } .bits span { display: grid; grid-template-columns: repeat(8, 1fr); gap: 2px } .bits i { font: 600 16px Consolas, monospace; text-align: center; padding: 10px 0; background: var(--ice) } .bits .net { background: var(--hotbg); color: var(--onhot) } .bits small { grid-column: 1 / -1; text-align: center; font-size: 15px }
+.kv { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 24px } .kv dt { color: var(--soft) } .kv dd { margin: 0; font-weight: 600 }
+.topo { width: 100%; max-width: 680px; display: block; margin: 8px auto } .topo g { cursor: pointer } .topo line { stroke: var(--soft); stroke-width: 3 } .topo .hit { stroke: transparent; stroke-width: 30 } .topo .on line:not(.hit) { stroke: var(--hot); stroke-width: 8 } .topo .down line:not(.hit) { stroke-dasharray: 5 8; opacity: .5 }
+.topo rect { fill: var(--bg); stroke: var(--line) } .topo text { text-anchor: middle; font: 600 17px Inter, sans-serif; fill: var(--ink) } .topo circle { fill: var(--ink) } .topo .node { fill: var(--bg); font-size: 20px }
+
+/* Trắc nghiệm và ticket */
+.quiz { max-width: 760px; padding-top: 20px } .quiz h2 { margin-top: 20px; line-height: 1.3 } .choices { display: grid; gap: 10px; margin-bottom: 18px } .choices button { text-align: left; font-weight: 400; padding: 12px 16px } .choices button:disabled { opacity: .7 } .choices small { font-weight: 700; margin-left: 8px }
+.choices .right { background: var(--okbg); border-color: var(--ok); color: var(--ok); opacity: 1 !important } .choices .wrong { background: var(--badbg); border-color: var(--bad); color: var(--bad); opacity: 1 !important }
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 12px; background: var(--ice); border-radius: 10px; padding: 16px 20px; margin: 0 } .stats dd { margin: 0; font: 700 30px "Space Grotesk", sans-serif } .stats dt { color: var(--soft) }
+.tk section { border-top: 3px solid var(--ink); margin-top: 40px } .tk h2 { margin-top: 16px } .clues { display: grid; gap: 8px } .clues pre { margin-top: 8px }
+
+details { border: 1px solid var(--line); border-radius: 8px; margin-bottom: 8px; padding: 0 16px } summary { cursor: pointer; font-weight: 600; padding: 12px 0 } details[open] summary { color: var(--hot) }
+.self { display: flex; gap: 10px; align-items: center; min-height: 44px; font-weight: 600; cursor: pointer } .self input { width: 20px; height: 20px; accent-color: var(--hot) }
+.net { max-width: 600px } .topo .box-end rect { fill: var(--ice); stroke: var(--ice) } .topo .box-fw rect { fill: var(--ink) } .topo .box-fw text { fill: var(--bg) } .topo .box-isp rect, .topo .box-duct rect, .topo .box-sw rect, .topo .box-acc rect { stroke: var(--soft); stroke-width: 1.5 } .topo .box-end { cursor: default }
+.topo .dead rect { fill: var(--badbg); stroke: var(--bad); stroke-dasharray: 4 4 } .topo .dead text { fill: var(--bad); text-decoration: line-through } .quick [aria-pressed=true] { background: var(--badbg); border-color: var(--bad); color: var(--bad) }
+
+@media (max-width: 900px) { .split, .hero .wrap { grid-template-columns: minmax(0, 1fr); gap: 24px } .side { position: static; display: flex; overflow-x: auto } .side a { flex: none } }
+@media (max-width: 560px) { .ports { grid-template-columns: repeat(auto-fit, minmax(68px, 1fr)) } .bits { grid-template-columns: repeat(2, minmax(0, 1fr)) } table { font-size: 14px } .hops span { padding: 8px; font-size: 14px } .tasks li { flex-wrap: wrap; padding-block: 6px } .tasks li > span:nth-child(2) { flex: 1 1 70% } }
+@media (prefers-reduced-motion: no-preference) { button, a { transition: border-color .15s, background .15s } }
