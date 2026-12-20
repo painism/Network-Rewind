@@ -202,16 +202,16 @@ const Net = {
       return end(false);
     }
 
-    let out = null, by = '';
+    let out = null, by = '', pr; // pr: policy route đã khớp, để giao diện tô sáng
     for (const [i, r] of (s.proutes || []).entries()) {
       const a = Net.addr(r.src), d = Net.addr(r.dst);
       if (!r.on || !a || !d || r.in !== p.in || !Net.inCidr(src, a) || !Net.inCidr(dst, d) || (r.port && +r.port !== port)) continue;
       if (r.act === 'stop') {
         add(true, 'Policy route', `Khớp policy route #${i + 1}, action Stop policy routing → quay về routing table.`);
-        by = 'stop'; break;
+        by = 'stop'; pr = i; break;
       }
       if (s.up[r.out] === false) { add(true, 'Policy route', `#${i + 1} khớp nhưng ${r.out} down → bỏ qua, xét dòng tiếp.`); continue; }
-      out = r.out; by = 'pbr';
+      out = r.out; by = 'pbr'; pr = i;
       add(true, 'Policy route', `Khớp policy route #${i + 1} → ép ra ${out}, KHÔNG xem routing table.`,
         `Match policy routing id=${i + 1}: to ${Net.str(dst)} via ifindex-${out}`);
       break;
@@ -234,7 +234,7 @@ const Net = {
       if (!r.on || r.in !== p.in || r.out !== out || !a || !Net.inCidr(src, a) || !dstOk || (r.port && +r.port !== port)) continue;
       if (r.act === 'deny') {
         add(false, 'Firewall policy', `Khớp policy ${i + 1}, action DENY.`, `Denied by forward policy check (policy ${i + 1})`);
-        return end(false, { out, by, policy: i + 1 });
+        return end(false, { out, by, pr, policy: i + 1 });
       }
       add(true, 'Firewall policy', `Khớp policy ${i + 1} (${r.in} → ${r.out}), ACCEPT. Các policy bên dưới không xét nữa.`,
         `Allowed by Policy-${i + 1}:${r.nat ? ' SNAT' : ''}`);
@@ -243,13 +243,13 @@ const Net = {
       if (snat) add(true, 'SNAT', `Nguồn đổi ${p.src} → ${snat} (IP của ${out}).`, `SNAT ${p.src}->${snat}`);
       else if (toPublic && p.in !== out) {
         add(false, 'SNAT', 'Policy không bật NAT: gói ra Internet với IP private, ISP bỏ và không có trả lời.');
-        return end(false, { out, by, policy: i + 1 });
+        return end(false, { out, by, pr, policy: i + 1 });
       } else add(true, 'SNAT', 'Policy không bật NAT, giữ nguyên IP nguồn.');
       add(true, 'Ra ngoài', `Gói ra ${out}, session được tạo. Gói tiếp theo và gói trả lời đi theo session này.`);
-      return end(true, { out, by, policy: i + 1, snat, vip: !!vip });
+      return end(true, { out, by, pr, policy: i + 1, snat, vip: !!vip });
     }
     add(false, 'Firewall policy', `Không policy nào khớp ${p.in} → ${out} → implicit deny (policy 0).`, 'Denied by forward policy check (policy 0)');
-    return end(false, { out, by, policy: 0 });
+    return end(false, { out, by, pr, policy: 0 });
   },
 
   // ---------- IPsec ----------
@@ -270,13 +270,58 @@ const Net = {
   // ---------- SD-WAN ----------
   sdwan(s) {
     const m = s.members.map((x, i) => ({ ...x, i, pass: x.up && +x.lat <= +s.sla.lat && +x.jit <= +s.sla.jit && +x.loss <= +s.sla.loss }));
-    const up = m.filter(x => x.up);
-    const by = {
-      manual: () => 0,
-      best: (a, b) => a.lat - b.lat,
-      cost: (a, b) => b.pass - a.pass || a.cost - b.cost,
-    }[s.mode];
-    return { members: m, win: up.sort((a, b) => by(a, b) || a.i - b.i)[0] };
+    let list = m.filter(x => x.up);
+    if (s.mode === 'best') {
+      // Member đứng trước được lợi thế link-cost-threshold: member sau phải tốt hơn hẳn mới vượt lên.
+      // shortcut: không mô phỏng độ trễ lúc tụt lại xuống, cần khi lab có yếu tố thời gian
+      const order = [];
+      for (const x of list) { let j = order.length; while (j && +x.lat < +order[j - 1].lat * 100 / (100 + +s.thr)) j--; order.splice(j, 0, x); }
+      list = order;
+    }
+    if (s.mode === 'cost') list.sort((a, b) => b.pass - a.pass || a.cost - b.cost || a.i - b.i);
+    if (s.mode === 'max') { const ok = list.filter(x => x.pass); if (ok.length) list = ok; }
+    return { members: m, wins: s.mode === 'max' ? list : list.slice(0, 1) };
+  },
+
+  // ---------- Wi-Fi 802.1X qua RADIUS ----------
+  radius(s) {
+    const steps = [], want = { staff: '20', vendor: '30' }[s.group];
+    const chk = (name, ok, good, bad) => (steps.push({ name, ok, t: ok ? good : bad }), ok);
+    const ok =
+      chk('Tới RADIUS', s.nas === s.nad, `Server nhận ra controller ${s.nas}.`, `Request đến từ ${s.nas}, nhưng server chỉ khai ${s.nad}. Server lờ đi, controller chờ tới timeout.`) &&
+      chk('Shared secret', s.sec !== '' && s.sec === s.sec2, 'Hai bên dùng chung một secret.', 'Secret hai bên khác nhau. Server coi request là không hợp lệ và bỏ, controller cũng thấy timeout.') &&
+      chk('Cert của server', s.ca, 'Laptop tin CA đã ký chứng chỉ của server.', 'Laptop không tin chứng chỉ của server nên tự ngắt. Lỗi nằm ở laptop, không phải do sai mật khẩu.') &&
+      chk('Danh tính', s.eap === 'tls' ? s.cert : s.pass, s.eap === 'tls' ? 'Chứng chỉ của laptop hợp lệ.' : 'Mật khẩu đúng.', s.eap === 'tls' ? 'EAP-TLS cần chứng chỉ trên laptop, nhưng laptop chưa có. Server trả Access-Reject.' : 'Sai mật khẩu. Server trả Access-Reject.') &&
+      chk('Áp VLAN', s.override, `Server trả VLAN ${want}, controller áp đúng VLAN ${want}.`, `Server trả VLAN ${want}, nhưng controller bỏ qua và xếp laptop vào VLAN mặc định 99.`) &&
+      chk('DHCP', s['v' + want], `VLAN ${want} đi qua được trunk, laptop nhận IP.`, `Trunk từ controller xuống switch không cho VLAN ${want} qua, laptop không nhận được IP.`);
+    return { ok, steps, vlan: ok ? want : s.override ? '' : '99' };
+  },
+
+  // ---------- FortiManager ----------
+  // fgt: đang chạy trên FortiGate. rev: revision mới nhất FMG lưu. db: device database. pkg: policy package.
+  // base: danh sách policy lúc package và firewall còn khớp nhau (lần import hay install gần nhất).
+  fmg(s) {
+    const same = (a, b) => a.join('|') === b.join('|');
+    const ahead = s.fgt.dns !== s.rev.dns || !same(s.fgt.pol, s.rev.pol), mod = s.db !== s.rev.dns;
+    const local = !same(s.fgt.pol, s.base), dirty = !same(s.pkg, s.base);
+    const config = ahead ? (mod ? 'Conflict' : 'Out-of-Sync') : 'Synchronized', device = mod ? 'Modified' : 'Không có gì chờ';
+    const pack = local ? (dirty ? 'Conflict' : 'Out-of-sync') : dirty ? 'Modified' : s.how;
+    const add = s.pkg.filter(x => !s.fgt.pol.includes(x)), del = s.fgt.pol.filter(x => !s.pkg.includes(x));
+    return { config, device, pack, dns: s.db !== s.fgt.dns, add, del, ok: !ahead && !mod && !local && !dirty };
+  },
+  fmgDo(s, act) {
+    const snap = () => { s.rev = { dns: s.fgt.dns, pol: [...s.fgt.pol] }; s.n++; };
+    // Kéo cấu hình về: thay đổi đang chờ install trong device database được giữ lại
+    const pull = () => { if (s.db === s.rev.dns) s.db = s.fgt.dns; if (Net.fmg(s).config !== 'Synchronized') snap(); };
+    ({
+      dns: () => { s.db = s.db === '8.8.8.8' ? '10.0.0.53' : '8.8.8.8'; },
+      pol: () => { if (!s.pkg.includes('Chặn Telnet')) s.pkg.push('Chặn Telnet'); },
+      local: () => { if (!s.fgt.pol.includes('VENDOR')) s.fgt.pol.push('VENDOR'); if (s.auto) pull(); },
+      retrieve: pull,
+      import: () => { s.pkg = [...s.rev.pol]; if (Net.fmg(s).config === 'Synchronized') { s.base = [...s.pkg]; s.how = 'Imported'; } },
+      dev: () => { s.fgt.dns = s.db; snap(); },
+      all: () => { s.fgt = { dns: s.db, pol: [...s.pkg] }; snap(); s.base = [...s.pkg]; s.how = 'Installed'; },
+    })[act]();
   },
 
   // ---------- HA ----------

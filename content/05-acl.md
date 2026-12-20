@@ -47,6 +47,8 @@ ACL thường không nhớ session. Chặn chiều vào từ Internet thì phả
 
 FortiGate là **stateful**: chỉ cần policy cho chiều khởi tạo, chiều về đi theo session.
 
+[[hinh:acl-chieu-ve]]
+
 ACL còn dùng để **chọn** traffic cho NAT, PBR, VPN, route-map. Khi đó "deny" nghĩa là "không chọn", không phải "chặn gói".
 
 ## Sửa ACL trên máy đang chạy thật

@@ -14,6 +14,8 @@ labs: vpn
 
 Lifetime lệch thường không làm tunnel chết ngay, nhưng nên đặt giống nhau.
 
+[[hinh:ipsec-hai-phase]]
+
 ## Port và giao thức
 
 - UDP **500**: IKE.

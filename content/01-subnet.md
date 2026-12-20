@@ -21,6 +21,8 @@ Lấy octet mà mask bị cắt giữa chừng: **block = 256 − giá trị mas
 
 Ví dụ `192.168.1.77/27`: mask .224, block = 32. Bội số 32 gần nhất không vượt quá 77 là 64. Vậy network .64, broadcast .95, host .65 đến .94.
 
+[[hinh:subnet-cung-khac]]
+
 ## Wildcard mask
 
 Wildcard là mask đảo ngược: bit **0 = phải khớp**, bit **1 = bỏ qua**. /24 có wildcard `0.0.0.255`, /27 có `0.0.0.31`.

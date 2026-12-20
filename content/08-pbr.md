@@ -54,6 +54,8 @@ Next-hop chết mà router vẫn đẩy gói vào: dùng `set ip next-hop verify
 
 Ba loại đầu đều hiện trong `diagnose firewall proute list`. Khớp loại đứng trước thì không xét loại sau.
 
+[[hinh:pbr-hai-wan]]
+
 ```
 config router policy
   edit 1
@@ -71,7 +73,7 @@ config router policy
 end
 ```
 
-- **Stop policy routing** (`deny` trong CLI) không chặn gói, chỉ trả gói về routing table.
+- **Stop policy routing** (`deny` trong CLI) không chặn gói, chỉ trả gói về routing table. Theo lưu đồ của Fortinet, gói cũng bỏ qua luôn các SD-WAN rule (SD-WAN 7.0 Study Guide, tr. 108).
 - Bỏ trống gateway hoặc interface ra thì FortiGate phải tìm route phù hợp trong bảng. Không có thì policy route coi như không khớp.
 
 ## Ba thứ hay quên sau khi đổi đường

@@ -225,3 +225,325 @@ reverse path check fail, drop     (lấy từ debug flow)
 - [ ] Đổi Phase 2 proposal
 
 > Gói đã qua tunnel nên VPN ổn. Chi nhánh không có route về 10.0.1.0/24 qua to-hq, nên vừa không có đường trả lời vừa trượt RPF check.
+
+## [fmg-local-policy] Install sắp xoá một policy không ai nhớ đã tạo
+
+Công ty có 40 chi nhánh quản lý bằng FortiManager. Tuần trước, khi xử lý sự cố, một kỹ sư đăng nhập thẳng vào firewall chi nhánh BR-HCM-01 và thêm một policy cho nhà cung cấp. Hôm nay bạn sửa một rule khác trong policy package `Branch-Std` và chuẩn bị install. Install preview báo một thay đổi bạn không hề làm. Auto-update vẫn bật như mặc định.
+
+### Install preview cho BR-HCM-01
+```
+config firewall policy
+    delete 20
+end
+```
+
+### diagnose dvm device list
+```
+--- There are currently 1 devices/vdoms managed ---
+TYPE    OID   SN                HA  IP              NAME        ADOM    FIRMWARE
+fmg/faz 214   FGT60FTK00000001  -   198.51.100.31   BR-HCM-01   Branch  7.2
+   |- STATUS: db: not modified; conf: in sync; cond: OK; conn: up
+   |- vdom:[3]root flags:0 adom:Branch pkg:[out-of-sync]Branch-Std
+```
+
+### Revision history của BR-HCM-01
+```
+ID   Installation   Created by       Comments
+42   Auto Update    admin (local)    auto update; policy 20 "VENDOR-TEMP" added
+41   Installed      noc01
+40   Installed      noc01
+```
+
+- [x] Chạy Import Policy cho thiết bị để đưa policy 20 vào package, rồi install
+- [ ] Chạy Retrieve Config để FMG lấy policy 20 về
+- [ ] Revert về revision 41 trong revision history rồi install
+- [ ] Tắt auto-update trên BR-HCM-01 rồi install lại
+
+> Revision 42 do auto-update tạo cho thấy FMG đã lấy cấu hình về, và `conf: in sync` xác nhận không còn gì để retrieve. Cái đang lệch là policy package (`out-of-sync`): policy 20 không có trong `Branch-Std`, nên install làm firewall khớp package và xoá nó. Revert chỉ đưa cấu hình cấp thiết bị về bản cũ, không đụng package. Tắt auto-update không kéo policy 20 vào package, và thay đổi đã được lấy rồi.
+
+## [fmg-sdwan-order] Policy ra SD-WAN bị từ chối khi install
+
+Thiết kế yêu cầu traffic Internet của chi nhánh BR-DN-02 đi qua SD-WAN. Bạn thêm policy `Branch-to-Internet` trỏ tới interface SD-WAN vào package `Branch-Std`, rồi install. Wizard báo install có lỗi, policy không xuất hiện trên firewall. Các thay đổi nhỏ khác trong cùng lần install thì vào được.
+
+### Phiên bản
+```
+ADOM Branch          version 7.2
+BR-DN-02             FortiOS v7.2.4
+FortiManager         7.2
+```
+
+### Install log
+```
+BR-DN-02 $ config firewall policy
+BR-DN-02 (policy) $ edit 0
+new entry '0' added
+BR-DN-02 (0) $ set name "Branch-to-Internet"
+BR-DN-02 (0) $ set dstintf "virtual-wan-link"
+entry not found in datasource
+value parse error before 'virtual-wan-link'
+Command fail. Return code -3
+BR-DN-02 (0) $ next
+```
+
+### Cấu hình SD-WAN của BR-DN-02 (device database)
+```
+config system sdwan
+    set status disable
+end
+
+Provisioning templates assigned:
+    system  = default
+    sdwan   = (none)
+```
+
+- [x] Gán SD-WAN template và install device settings cho thiết bị trước, rồi install lại package
+- [ ] Nâng ADOM Branch lên phiên bản cao hơn rồi install lại
+- [ ] Chạy Re-install Policy vài lần cho tới khi policy vào được
+- [ ] Đổi interface đích của policy thành wan1 để install thành công
+
+> ADOM và firewall cùng 7.2 nên không có lỗi lệch phiên bản. Lỗi `entry not found` cho thấy firewall chưa có interface SD-WAN, vì SD-WAN đang `disable` trong device database và chưa có template. Install lại chỉ gửi đúng lệnh đó và nhận đúng lỗi đó. Đổi sang wan1 làm cài được nhưng phá thiết kế SD-WAN. Cách đúng là làm theo thứ tự: bật SD-WAN và install phần thiết bị trước, rồi mới install policy dùng nó.
+
+## [fmg-script-db] Script chạy xong, 25 chi nhánh vẫn đồng hồ cũ
+
+NOC chạy một script đổi NTP server cho nhóm 25 chi nhánh. Script history báo thành công cho cả 25 thiết bị, không có lỗi. Nhưng firewall chi nhánh vẫn dùng NTP server cũ, log vẫn lệch giờ.
+
+### Script history của BR-HCM-01
+```
+Name          Target             Time              Status
+set-ntp-203   Device Database    2026-12-14 09:12  Done
+```
+
+### diagnose dvm device list
+```
+--- There are currently 1 devices/vdoms managed ---
+TYPE    OID   SN                HA  IP              NAME        ADOM    FIRMWARE
+fmg/faz 214   FGT60FTK00000001  -   198.51.100.31   BR-HCM-01   Branch  7.2
+   |- STATUS: db: modified; conf: in sync; cond: pending; conn: up
+   |- vdom:[3]root flags:0 adom:Branch pkg:[installed]Branch-Std
+```
+
+### Install preview cho BR-HCM-01
+```
+config system ntp
+    set ntpsync enable
+    set type custom
+    config ntpserver
+        edit 1
+            set server "203.0.113.123"
+        next
+    end
+end
+```
+
+- [x] Chạy Install Wizard, chọn Install Device Settings (only) cho 25 thiết bị
+- [ ] Chạy Retrieve Config cho 25 thiết bị
+- [ ] Bấm Refresh Device để FMG kết nối lại
+- [ ] Bấm Run Again trong script history
+
+> Script chạy với đích Device Database nên chỉ đổi database trong FMG. `db: modified` và `cond: pending` nghĩa là thay đổi đang chờ, còn install preview đã hiện đúng lệnh NTP sẽ gửi. Retrieve chỉ kéo cấu hình từ thiết bị về, không đẩy gì xuống. Refresh Device chỉ thiết lập lại kết nối và lấy thông tin cơ bản. Run Again chạy lại script lên chính database đó với cùng kết quả. Install device settings là bước đưa thay đổi xuống firewall.
+
+## [sdwan-rule-bo-qua] Rule SD-WAN cho voice không ăn
+
+Chi nhánh có wan1 và wan2 trong zone underlay. Admin tạo rule "Voice" đẩy traffic SIP tới 192.0.2.0/24 ra wan2, wan1 làm dự phòng. Cả hai link đều alive. Nhưng sniffer cho thấy gói SIP đi ra port3, là cổng cắm router LTE dự phòng, không phải member SD-WAN.
+
+### Trạng thái rule
+```
+Service(1): Voice
+  Members(2):
+    1: Seq_num(2 wan2 underlay), alive, selected
+    2: Seq_num(1 wan1 underlay), alive
+  Dst address(1): 192.0.2.0-192.0.2.255
+```
+
+### Debug flow từ máy tính SIP
+```
+received a packet(proto=17, 10.0.1.25:16384->192.0.2.40:5060) from lan.
+find a route: gw-203.0.113.129 via port3
+```
+
+### Bảng route
+```
+S   192.0.2.0/24 [5/0] via 203.0.113.129, port3
+S*  0.0.0.0/0 [1/0] via 198.51.100.1, wan1
+              [1/0] via 203.0.113.1, wan2
+```
+
+- [x] Xoá hoặc đổi route 192.0.2.0/24 qua port3 để route tốt nhất của đích đi qua member SD-WAN
+- [ ] Đổi chiến lược của rule Voice sang Best quality
+- [ ] Tạo thêm firewall policy lan → underlay cho SIP
+- [ ] Giảm interval của health check trên wan2
+
+> Debug flow không có dòng "Match policy routing", nghĩa là rule không được dùng. Rule và health check đều bình thường, và gói không bị chặn vì đã ra được port3. Nguyên nhân là route /24 qua port3 cụ thể hơn default route, và port3 không phải member, nên rule bị bỏ qua. Cách khác là bật `default` trong rule để bỏ kiểm tra route tốt nhất, miễn là wan1 và wan2 có route tới đích (ở đây có default route).
+
+## [sdwan-khong-fail-back] Link chính sống lại nhưng session cũ không quay về
+
+Spoke có hai overlay T_INET (ưu tiên) và T_MPLS. T_INET đứt 10 phút rồi hồi phục. Session mới đã đi lại T_INET, nhưng các phiên RDP mở trong lúc T_INET đứt vẫn nằm trên T_MPLS cả giờ sau, dù health check báo T_INET ổn.
+
+### Trạng thái rule Corp
+```
+Service(1): Corp
+  Members(2):
+    1: Seq_num(1 T_INET overlay), alive, selected
+    2: Seq_num(2 T_MPLS overlay), alive
+```
+
+### Một phiên RDP đang chạy
+```
+session info: proto=6 proto_state=01 duration=3820 expire=3590 timeout=3600
+state=log may_dirty route_preserve
+orgin->sink: org pre->post, reply pre->post dev=5->8/8->5 gwy=10.202.1.254/10.0.1.25
+hook=pre dir=org act=noop 10.0.1.25:50122->10.1.0.7:3389(0.0.0.0:0)
+policy_id=3 sdwan_mbr_seq=2 sdwan_service_id=1
+```
+
+### Firewall policy 3
+```
+edit 3
+  set name "LAN-to-overlay"
+  set srcintf "lan"
+  set dstintf "overlay"
+  set action accept
+  set nat disable
+```
+
+- [x] Tắt preserve-session-route trên T_MPLS
+- [ ] Bật snat-route-change
+- [ ] Giảm số probe thành công cần để T_INET alive lại
+- [ ] Tăng hold-down-time của rule Corp
+
+> Session có cờ `route_preserve`, nên nó bám member cũ miễn là route còn trong FIB. Rule đã đưa T_INET lên đầu và T_INET đã alive, nên restore link và hold-down không còn là vấn đề. Policy 3 tắt NAT nên `snat-route-change` không liên quan.
+
+## [sdwan-passive-chet] ISP chết mà SD-WAN vẫn đẩy traffic vào
+
+Sáng nay ISP của wan1 gặp sự cố phía sau modem, đèn cổng wan1 vẫn sáng. Người dùng ra Internet bị treo, nhưng GUI vẫn báo wan1 alive và traffic vẫn đi wan1, trong khi wan2 hoàn toàn bình thường. Rule dùng Manual với wan1 đứng đầu.
+
+### Sniffer
+```
+lan  in  10.0.1.31 -> 198.51.100.77: tcp syn
+wan1 out 203.0.113.2 -> 198.51.100.77: tcp syn
+wan1 out 203.0.113.2 -> 198.51.100.77: tcp syn (retransmit)
+(không thấy SYN-ACK nào về)
+```
+
+### Trạng thái health check
+```
+Health Check(ISP_HC):
+Seq(1 wan1): state(alive), packet-loss(0.000%) latency(0.000), jitter(0.000) sla_map=0x0
+Seq(2 wan2): state(alive), packet-loss(0.000%) latency(14.210), jitter(1.350) sla_map=0x0
+```
+
+### Cấu hình liên quan
+```
+config health-check
+  edit "ISP_HC"
+    set detect-mode passive
+    set members 1 2
+    set update-static-route enable
+  next
+end
+config firewall policy
+  edit 5
+    set passive-wan-health-measurement enable
+```
+
+- [x] Đổi health check sang active kèm server để probe
+- [ ] Giảm interval xuống 100 ms
+- [ ] Bật passive-wan-health-measurement trên policy 5
+- [ ] Đổi chiến lược rule sang Best quality
+
+> Health check đặt passive, và passive không bao giờ đánh dấu member là dead. Vì vậy wan1 vẫn alive, số đo bằng 0 vì không có TCP nào hoàn tất, và Manual vẫn chọn wan1. Interval chỉ có ý nghĩa với probe active. Policy 5 đã bật passive-wan-health-measurement rồi. Best quality không giúp gì vì member vẫn alive.
+
+## [wifi-sai-vlan] Đậu 802.1X nhưng vào sai VLAN
+
+SSID CORP dùng 802.1X. Nhân viên phòng Kế toán đăng nhập thành công nhưng nhận IP 10.0.50.x (VLAN 50, guest) thay vì VLAN 20. Chứng chỉ và mật khẩu đều đúng.
+
+### Log RADIUS server (Access-Accept)
+```
+User: ketoan01  Policy: Corp-Accounting  Result: Access-Accept
+Tunnel-Type = VLAN (13)
+Tunnel-Medium-Type = 802
+Tunnel-Private-Group-ID = 20
+```
+
+### Policy profile trên WLC
+```
+wireless profile policy POL-CORP
+ vlan 50
+ no shutdown
+```
+
+### Client trên WLC
+```
+Client MAC: 0011.2233.4455  Auth: 802.1X  State: Run
+VLAN: 50   AAA Override: not applied
+```
+
+- [x] Bật aaa-override trong policy profile
+- [ ] Thay chứng chỉ trên RADIUS server
+- [ ] Mở UDP 1813 từ WLC tới server
+- [ ] Đổi Tunnel-Private-Group-ID sang 50
+
+> Server đã trả Accept với đủ ba attribute đúng, nên policy RADIUS và chứng chỉ không sai. Policy profile không có `aaa-override`, nên WLC bỏ qua VLAN 20 và dùng VLAN 50.
+
+## [wifi-doi-ca] Cả toà nhà không nối được Wi-Fi công ty
+
+Sáng thứ Hai, mọi laptop báo "Không thể kết nối" vào SSID CORP. SSID guest vẫn tốt. Không đổi gì ở WLC. IT chỉ vừa thay chứng chỉ trên RADIUS server cuối tuần.
+
+### Log RADIUS server
+```
+2026-12-14 07:58  Access-Request from 198.51.100.20 (WLC) received
+EAP: TLS handshake started with client 0011.2233.4455
+EAP: TLS alert received from client: unknown_ca
+```
+
+### Sự kiện trên Windows client
+```
+Wireless 802.1X authentication failed.
+Reason: The certificate chain was issued by an authority that is not trusted.
+Server certificate: CN=radius.corp.example  Issuer: CN=Corp-CA-2026
+Trusted root in profile: Corp-CA-2020
+```
+
+### Trạng thái WLC
+```
+RADIUS server 192.0.2.10   state: ALIVE
+CAPWAP APs joined: 24/24
+```
+
+- [x] Phát hành lại chứng chỉ từ CA cũ, hoặc đẩy root CA mới vào profile Wi-Fi của máy
+- [ ] Mở UDP 5246 giữa AP và WLC
+- [ ] Đổi shared secret ở cả hai đầu
+- [ ] Giảm dead time của RADIUS group
+
+> WLC thấy server ALIVE, AP đủ 24/24 nên CAPWAP và đường đi ổn. Client tự cắt TLS bằng `unknown_ca` vì profile chỉ tin Corp-CA-2020 còn chứng chỉ server do Corp-CA-2026 ký. Lỗi nằm ở chuỗi tin cậy.
+
+## [wifi-doi-ip-wlc] WLC mới thay IP nên không ai xác thực được
+
+Cuối tuần, WLC được thay bằng thiết bị mới, IP quản lý mới 198.51.100.30 (cũ 198.51.100.20). Từ đó mọi user đều bị timeout khi đăng nhập 802.1X. AP vẫn join, SSID vẫn phát.
+
+### Trên WLC
+```
+show aaa servers
+RADIUS: id 1  192.0.2.10:1812,1813  State: DEAD
+        Request: 42  Timeouts: 42  Accepts: 0  Rejects: 0
+```
+
+### Log RADIUS server
+```
+Dropping packet: request from 198.51.100.30 not from a configured network device
+Network devices: WLC-OLD 198.51.100.20 (secret ok)
+```
+
+### Cấu hình WLC
+```
+radius server ISE1
+ address ipv4 192.0.2.10 auth-port 1812 acct-port 1813
+ key SecretExample
+```
+
+- [x] Thêm 198.51.100.30 làm network device (cùng shared secret) trên RADIUS server
+- [ ] Đổi port auth trên WLC từ 1812 sang 1645
+- [ ] Bật aaa-override trên policy profile
+- [ ] Tăng thời gian timeout EAP của client
+
+> Rejects bằng 0 và Timeouts bằng số request cho thấy server không trả lời, không phải từ chối. Log server nói rõ IP nguồn 198.51.100.30 không có trong danh sách network device nên gói bị bỏ. Port, aaa-override và EAP timeout không giải thích được việc server im lặng.

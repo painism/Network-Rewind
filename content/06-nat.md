@@ -15,6 +15,8 @@ labs: nat
 
 **SNAT** đổi nguồn (user ra Internet). **DNAT** đổi đích (Internet vào server).
 
+[[hinh:nat-pat]]
+
 ## Cisco: bốn tên gọi
 
 - **Inside local**: IP thật của máy trong (10.0.1.20).
@@ -55,6 +57,8 @@ Service trong policy phải là port **sau** khi đổi (443), vì DNAT chạy t
 ## Hairpin NAT
 
 User trong LAN truy cập server nội bộ bằng IP public. Nếu client và server cùng subnet mà chỉ DNAT, server trả lời thẳng cho client bằng IP private, client không nhận ra và bỏ gói. Cần SNAT thêm, hoặc dùng split DNS cho gọn.
+
+[[hinh:nat-hairpin]]
 
 # Quiz
 

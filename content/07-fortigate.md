@@ -19,9 +19,11 @@ Thuộc thứ tự này là dò được phần lớn sự cố:
 6. SNAT
 7. Ra interface
 
-Gói đầu tạo **session**. Các gói sau khớp session thì đi theo session đó. Vì vậy sửa policy xong mà thấy "chưa ăn" thì kiểm tra session cũ.
+Gói đầu tạo **session**. Các gói sau khớp session thì đi theo session đó. Khi bạn sửa policy, mặc định FortiGate xét lại mọi session đang dùng policy đó. Nếu `firewall-session-dirty` đặt là `check-new` thì chỉ session mới theo cấu hình mới, session cũ vẫn chạy như trước.
 
 Thứ tự trên là bản rút gọn. Bản đầy đủ của Fortinet còn DoS policy, IPsec, NP offload...
+
+[[hinh:fgt-goi-dau]]
 
 ## Firewall policy
 
@@ -57,6 +59,8 @@ FortiGate kiểm tra có đường về source qua đúng interface gói đi và
 - **Strict**: phải là đường về **tốt nhất**.
 
 Case hay gặp: hai đường WAN, wan2 đặt **distance** cao hơn nên route không active, mọi gói từ Internet vào wan2 bị drop. Cách sửa: cùng distance, khác **priority**.
+
+[[hinh:fgt-vip-rpf]]
 
 ## Deny policy và VIP
 

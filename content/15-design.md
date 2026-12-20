@@ -49,6 +49,8 @@ Cisco gợi ý cân nhắc tách riêng lớp core khi có từ ba cụm distrib
 - Hai core chạy như một (stack hoặc MLAG) thì access gộp hai uplink bằng LACP, không bị STP chặn bớt một đường.
 - Không gộp được thì dùng VRRP/HSRP. Nhớ đặt **STP root trùng với VRRP active** cho từng VLAN, nếu không traffic đi vòng qua link giữa hai core.
 
+[[hinh:design-collapsed-core]]
+
 ## Gateway đặt ở core hay firewall?
 
 | | Gateway trên core | Gateway trên firewall |
@@ -65,6 +67,8 @@ Cách hay dùng là **lai**: VLAN người dùng tin cậy để ở core, VLAN 
 - Server mở ra Internet nằm trong **DMZ**. Internet vào được DMZ, DMZ **không** được tự ý vào LAN.
 - Ứng dụng 3 lớp: web ở DMZ, app và database ở vùng trong. Chỉ mở đúng port giữa hai lớp kề nhau.
 - Mạng quản trị thiết bị tách riêng, truy cập qua VPN hoặc jump host, có MFA.
+
+[[hinh:design-dmz]]
 
 ## Quy hoạch IP để sau này không khóc
 
@@ -86,6 +90,8 @@ Cách hay dùng là **lai**: VLAN người dùng tin cậy để ở core, VLAN 
 - Toàn bộ link chạy Layer 3 với ECMP, không cần STP chặn link. Thêm băng thông thì thêm spine, thêm port thì thêm leaf.
 - Cần kéo VLAN qua nhiều leaf thì phủ **VXLAN**, dùng **BGP EVPN** làm control plane, và **anycast gateway** trên mọi leaf.
 - VXLAN thêm 50 byte, nên MTU của underlay phải lớn hơn MTU của host ít nhất 50 byte. Thường đặt jumbo 9216 trên toàn fabric.
+
+[[hinh:design-spine-leaf]]
 
 # Quiz
 

@@ -34,9 +34,13 @@ Mọi area phải nối về area 0. ABR nằm giữa hai area, ASBR đưa route
 
 Thứ tự ưu tiên: intra-area, inter-area, E1, E2. Thứ tự này xét **trước** cost.
 
+[[hinh:ospf-area]]
+
 ## BGP: chính sách trước, tốc độ sau
 
 BGP chạy TCP 179. eBGP giữa hai AS khác nhau, iBGP trong cùng AS. Best path trên Cisco xét lần lượt, dừng ở tiêu chí đầu tiên phân thắng bại:
+
+[[hinh:bgp-as]]
 
 1. Weight cao nhất
 2. Local preference cao nhất

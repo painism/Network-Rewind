@@ -1,6 +1,6 @@
 {
 const { modules: MODS, tickets: TICKETS, interview: ASKS } = CONTENT;
-const LEVELS = ['Nền tảng', 'Cốt lõi', 'Nâng cao', 'Thiết kế'];
+const LEVELS = ['Nền tảng', 'Cốt lõi', 'Nâng cao', 'Thiết kế', 'Wireless'];
 const SOURCES = [
   ['FortiOS: Policy routes', 'https://docs.fortinet.com/document/fortigate/latest/administration-guide/144044/policy-routes'],
   ['FortiOS: Routing concepts', 'https://docs.fortinet.com/document/fortigate/7.4.4/administration-guide/139692/routing-concepts'],
@@ -19,7 +19,7 @@ const shuffle = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { cons
 
 // ---------- Tiến độ, lưu trong trình duyệt ----------
 // v: đề phỏng vấn → 1 nếu tự chấm là trả lời được.
-// q: câu hỏi → số lần đúng liên tiếp (0 = vừa sai). t: thử thách đã đạt. k: ticket → số dữ kiện đã mở. lab: trạng thái lab.
+// q: câu hỏi → số lần đúng liên tiếp (0 = vừa sai). t: nhiệm vụ đã đạt. k: ticket → số dữ kiện đã mở. lab: trạng thái lab.
 const KEY = 'network-lab-v1';
 const empty = () => ({ q: {}, t: {}, k: {}, v: {}, lab: {} });
 let db = empty();
@@ -42,8 +42,8 @@ function home() {
 <span class="led ${p[i].done === p[i].total ? 'full' : p[i].done ? 'some' : ''}"></span><svg viewBox="0 0 64 52" aria-hidden="true"><path d="M4 4h56v44H46v-6H18v6H4z"/><path class="pins" d="M14 4v12M21 4v12M28 4v12M35 4v12M42 4v12M49 4v12"/></svg><b>${m.port}</b><small>${p[i].done}/${p[i].total}</small></a>`).join('')}</div></div>`).join('')}</div>
 </div></section>
 <section class="wrap"><h2>Lộ trình</h2><ol class="road">${MODS.map((m, i) => `<li><a href="#${m.id}"><b>${m.title}</b><span>${m.summary}</span></a><progress max="${p[i].total}" value="${p[i].done}" aria-label="Tiến độ ${m.title}"></progress></li>`).join('')}</ol>
-<h2>Cách học hiệu quả</h2><ol><li>Đọc phần <b>Học</b>, rồi sang <b>Thực hành</b> làm hết thử thách. Bí thì bấm Gợi ý.</li><li>Làm <b>Kiểm tra</b>. Câu sai tự quay lại trong mục <b>Ôn tập</b>.</li><li>Cuối cùng xử lý <b>Sự cố</b>: càng mở ít dữ kiện càng giỏi.</li><li>Sắp đi phỏng vấn: vào <b>Phỏng vấn</b>, tự nói thành lời trước rồi mới mở đáp án mẫu.</li></ol>
-<h2>Nguồn đối chiếu</h2><p>Các điểm dễ nhớ sai của FortiOS và Cisco PBR được đối chiếu với các trang dưới đây. Phần kiến thức phổ thông còn lại chưa được dẫn nguồn từng câu. Lệnh có thể khác theo phiên bản, hãy kiểm tra trước khi gõ lên máy thật.</p><ul>${SOURCES.map(([t, u]) => `<li><a href="${u}" target="_blank" rel="noopener">${t}</a></li>`).join('')}</ul>
+<h2>Cách học hiệu quả</h2><ol><li>Đọc phần <b>Học</b>, rồi sang <b>Thực hành</b> làm từng nhiệm vụ. Bí thì bấm Gợi ý.</li><li>Làm <b>Kiểm tra</b>. Câu sai tự quay lại trong mục <b>Ôn tập</b>.</li><li>Cuối cùng xử lý <b>Sự cố</b>: càng mở ít dữ kiện càng giỏi.</li><li>Sắp đi phỏng vấn: vào <b>Phỏng vấn</b>, tự nói thành lời trước rồi mới mở đáp án mẫu.</li></ol>
+<h2>Nội dung này đáng tin tới đâu</h2><p>Bài học do AI soạn và chưa có kỹ sư nào duyệt lại toàn bộ. Các bài SD-WAN và FortiManager được tổng hợp từ SD-WAN 7.0 Study Guide và FortiManager 7.2 Study Guide của Fortinet, có ghi số trang dưới từng mục. Vài điểm dễ nhớ sai ở các bài khác đã được đối chiếu với những trang dưới đây. Các bài Wireless có link nguồn dưới những mục đã tra được. Phần còn lại là kiến thức phổ thông, chưa dẫn nguồn từng câu. Ticket và đề phỏng vấn là tình huống tự dựng. Hãy kiểm tra lại trước khi gõ lệnh lên máy thật.</p><ul>${SOURCES.map(([t, u]) => `<li><a href="${u}" target="_blank" rel="noopener">${t}</a></li>`).join('')}</ul>
 <p class="danger"><button id="reset">Xoá toàn bộ tiến độ</button></p></section>`;
 }
 
@@ -60,7 +60,8 @@ function lesson(m) {
   if (tab === 'hoc') {
     body.innerHTML = m.lessons.map(l => `<section class="lesson"><h2>${esc(l.h)}</h2>${l.html.replace(/<table>/g, '<div class="scroll"><table>').replace(/<\/table>/g, '</table></div>')}</section>`).join('')
       + `<p><button class="go" data-tab="${m.labs.length ? 'lab">Sang phần thực hành' : 'quiz">Sang phần kiểm tra'}</button></p>`;
-    body.querySelectorAll('pre').forEach(pre => pre.insertAdjacentHTML('beforebegin', '<button class="copy">Chép lệnh</button>'));
+    body.querySelectorAll('[data-fig]').forEach(x => Fig.mount(x, FIGURES[x.dataset.fig]));
+    body.querySelectorAll('pre:not(.fig pre)').forEach(pre => pre.insertAdjacentHTML('beforebegin', '<button class="copy">Chép lệnh</button>'));
   } else if (tab === 'lab') {
     for (const id of m.labs) mountLab(body.appendChild(document.createElement('section')), id, m);
     body.insertAdjacentHTML('beforeend', '<p><button class="go" data-tab="quiz">Sang phần kiểm tra</button></p>');
@@ -71,34 +72,81 @@ function lesson(m) {
 }
 const refreshProg = m => { const p = progress(m); $('#prog').textContent = `${p.done}/${p.total}`; };
 
-// ---------- Lab ----------
+// ---------- Lab: làm từng nhiệm vụ, hoặc chỉnh tự do ----------
 function mountLab(el, id, m) {
-  const lab = LABS[id];
-  let s = db.lab[id] || lab.init();
+  const lab = LABS[id], N = lab.tasks.length;
+  const doneAt = i => !!db.t[`${id}.${lab.tasks[i].id}`];
+  let n, s, hint = false;
+  const groups = new Set(), shown = new Set(); // nhóm cấu hình và dòng đang mở
+  const start = i => { // i === N là chế độ tự do
+    n = i; s = lab.init(); hint = false; shown.clear(); groups.clear();
+    lab.tasks[n]?.set?.(s);
+    (lab.tasks[n]?.open || []).forEach(g => groups.add(g));
+  };
   el.className = 'lab';
-  el.innerHTML = `<h2>${lab.title}</h2><p>${lab.intro}</p><ul class="tasks"></ul><div class="bench"><div><div class="form"></div><button class="live" data-a="see"><span role="status"></span> <u>Xem chi tiết</u></button></div><div class="out"></div></div><p><button data-a="reset">Đưa lab về ban đầu</button></p>`;
-  const [form, out, tasks, live, status] = ['.form', '.out', '.tasks', '.live', '.live span'].map(q => el.querySelector(q));
-  const hints = new Set();
+  el.innerHTML = `<h2>${lab.title}</h2><p>${lab.intro}</p><nav class="chips" aria-label="Nhiệm vụ: ${lab.title}"></nav><div class="card"><div class="task"></div><div class="won" aria-live="polite"></div></div>
+<div class="top"></div><h3>Cấu hình để chỉnh</h3><div><div class="form"></div><button class="live" data-a="see"><span role="status"></span> <u>Xem kết quả</u></button></div><div class="out"></div>
+<p><button data-a="reset">Làm lại từ đầu</button></p>`;
+  const [chips, task, won, top, form, out, live, status] = ['.chips', '.task', '.won', '.top', '.form', '.out', '.live', '.live span'].map(q => el.querySelector(q));
+  // Thanh kết quả bám đáy chỉ hiện khi kết quả thật đang khuất màn hình
+  const seen = new IntersectionObserver(es => live.classList.toggle('off', es.at(-1).isIntersecting));
+
   const draw = full => {
     if (full) {
       const k = document.activeElement?.dataset?.k;
       form.innerHTML = lab.form(s);
+      form.querySelectorAll('.grp').forEach(g => { g.open = groups.has(g.dataset.g); });
+      form.querySelectorAll('[data-row]').forEach(r => {
+        const on = shown.has(r.dataset.row), b = r.querySelector('[data-a=edit]');
+        r.querySelector('.fields').hidden = !on; b.setAttribute('aria-expanded', on); b.textContent = on ? 'Xong' : 'Sửa';
+      });
       if (k) form.querySelector(`[data-k="${k}"]`)?.focus();
+    } else { // đang gõ: giữ nguyên ô nhập, chỉ cập nhật câu mô tả của từng dòng
+      const t = document.createElement('template'); t.innerHTML = lab.form(s);
+      const now = t.content.querySelectorAll('.say');
+      form.querySelectorAll('.say').forEach((x, i) => { x.innerHTML = now[i].innerHTML; });
     }
-    out.innerHTML = lab.out(s);
-    // Thanh kết quả bám đáy màn hình, để sửa ô ở giữa form dài vẫn thấy ngay tác dụng
-    const v = out.querySelector('.verdict');
-    live.hidden = !v;
-    if (v) { live.classList.toggle('bad', v.classList.contains('bad')); if (status.textContent !== v.textContent) status.textContent = v.textContent; }
-    for (const t of lab.tasks) if (t.ok(s)) db.t[`${id}.${t.id}`] = 1;
-    tasks.innerHTML = lab.tasks.map(t => {
-      const ok = db.t[`${id}.${t.id}`];
-      return `<li class="${ok ? 'ok' : ''}"><span class="box" aria-hidden="true">${ok ? '✓' : ''}</span><span>${t.t}${ok ? ' <b>Đã đạt</b>' : ''}${hints.has(t.id) ? `<em>${t.hint}</em>` : ''}</span>${ok || hints.has(t.id) ? '' : `<button data-a="hint" data-n="${t.id}">Gợi ý</button>`}</li>`;
-    }).join('');
-    db.lab[id] = s; save(); refreshProg(m);
+    const logOpen = out.querySelector('.log')?.open;
+    top.innerHTML = lab.top?.(s) ?? ''; out.innerHTML = lab.out(s);
+    if (logOpen) out.querySelector('.log').open = true;
+    const hit = lab.mark?.(s) ?? {};
+    form.querySelectorAll('[data-row]').forEach(r => {
+      const on = r.dataset.row in hit; r.classList.toggle('hit', on);
+      if (on) r.querySelector('.say').insertAdjacentHTML('beforeend', ' <mark>đang khớp</mark>');
+    });
+    const v = top.querySelector('.verdict') || out.querySelector('.verdict');
+    seen.disconnect(); live.hidden = !v;
+    if (v) { seen.observe(v); live.classList.toggle('bad', v.classList.contains('bad')); if (status.textContent !== v.textContent) status.textContent = v.textContent; }
+
+    const t = lab.tasks[n], ok = !!t && t.ok(s);
+    if (ok) db.t[`${id}.${t.id}`] = 1;
+    chips.innerHTML = [...lab.tasks.map((_, i) => `<button data-a="pick" data-i="${i}"${i === n ? ' aria-current="step"' : ''}>${doneAt(i) ? '<b aria-label="Đã đạt">✓</b> ' : ''}Nhiệm vụ ${i + 1}</button>`),
+      `<button data-a="pick" data-i="${N}"${n === N ? ' aria-current="step"' : ''}>Chỉnh tự do</button>`].join('');
+    if (task.dataset.at !== `${n}${hint}`) {
+      task.dataset.at = `${n}${hint}`;
+      task.innerHTML = t ? `<h3 tabindex="-1">${t.t}</h3><p>${t.story}</p><p><b>Việc cần làm</b></p><ol>${t.do.map(x => `<li>${x}</li>`).join('')}</ol>${hint ? `<p class="hint"><b>Gợi ý:</b> ${t.hint}</p>` : '<button data-a="hint">Gợi ý</button>'}`
+        : '<h3 tabindex="-1">Chỉnh tự do</h3><p>Không có đề bài. Đổi bất cứ thứ gì và xem kết quả thay đổi ra sao.</p>';
+    }
+    if (won.dataset.at !== `${n}${ok}`) {
+      won.dataset.at = `${n}${ok}`;
+      won.innerHTML = ok ? `<p><b>Đạt rồi.</b> ${t.learn}</p><button${n + 1 < N ? ' class="go"' : ''} data-a="pick" data-i="${n + 1}">${n + 1 < N ? 'Nhiệm vụ tiếp theo' : 'Thử chỉnh tự do'}</button>` : '';
+    }
+    live.querySelector('u').textContent = ok ? 'Đạt rồi, xem giải thích' : 'Xem kết quả';
+    db.lab[id] = { n, s, groups: [...groups] }; save(); refreshProg(m);
   };
-  // Trạng thái lưu từ phiên bản cũ có thể không còn khớp cấu trúc lab: quay về ban đầu thay vì trắng trang
-  try { draw(true); } catch { s = lab.init(); draw(true); }
+
+  // Trạng thái lưu từ phiên bản cũ có thể không còn khớp cấu trúc lab: bắt đầu lại thay vì trắng trang
+  const fresh = () => { const i = lab.tasks.findIndex((_, i) => !doneAt(i)); start(i < 0 ? 0 : i); };
+  const old = db.lab[id];
+  try {
+    if (old?.s && old.n >= 0 && old.n <= N) { ({ n, s } = old); (old.groups || []).forEach(g => groups.add(g)); } else fresh();
+    draw(true);
+  } catch { fresh(); draw(true); }
+
+  form.addEventListener('toggle', e => {
+    const g = e.target.dataset.g; if (!g) return;
+    groups[e.target.open ? 'add' : 'delete'](g); db.lab[id].groups = [...groups]; save();
+  }, true);
   form.addEventListener('input', e => {
     const k = e.target.dataset.k; if (!k) return;
     const path = k.split('.'), last = path.pop();
@@ -107,18 +155,34 @@ function mountLab(el, id, m) {
   });
   el.addEventListener('click', e => {
     const b = e.target.closest('[data-a]'); if (!b) return;
-    const { a, l, n } = b.dataset, i = +b.dataset.i, list = s[l];
-    if (a === 'hint') { hints.add(n); return draw(); }
-    if (a === 'see') return out.scrollIntoView({ block: 'start' });
-    if (a === 'reset') s = lab.init();
-    if (a === 'add') list.push(lab.blank[l]());
-    if (a === 'del') list.splice(i, 1);
-    if (a === 'up' || a === 'down') { const j = a === 'up' ? i - 1 : i + 1; [list[i], list[j]] = [list[j], list[i]]; }
-    if (a === 'act') lab.act[n](s, i);
+    const { a, l } = b.dataset, i = +b.dataset.i, list = s[l], key = `${l}.${i}`;
+    const focus = q => form.querySelector(q)?.focus();
+    if (a === 'hint') { hint = true; return draw(); }
+    if (a === 'see') return (won.innerHTML ? won : top.querySelector('.verdict') || out).scrollIntoView({ block: 'center' });
+    if (a === 'goto') {
+      const d = form.querySelector(`.grp[data-g="${b.dataset.g}"]`);
+      d.open = true; d.scrollIntoView({ block: 'center' }); return d.querySelector('summary').focus({ preventScroll: true });
+    }
+    if (a === 'pick' || a === 'reset') {
+      start(a === 'reset' ? n : i); draw(true);
+      task.querySelector('h3').focus({ preventScroll: true });
+      return el.scrollIntoView({ block: 'start' });
+    }
+    if (a === 'edit') { shown[shown.has(key) ? 'delete' : 'add'](key); draw(true); return focus(`[data-a="edit"][data-l="${l}"][data-i="${i}"]`); }
+    if (a === 'add') { list.push(lab.blank[l]()); shown.add(`${l}.${list.length - 1}`); }
+    if (a === 'del') { list.splice(i, 1); shown.clear(); }
+    const j = a === 'up' ? i - 1 : i + 1;
+    if (a === 'up' || a === 'down') {
+      [list[i], list[j]] = [list[j], list[i]];
+      const to = `${l}.${j}`, [x, y] = [shown.has(key), shown.has(to)];
+      shown[y ? 'add' : 'delete'](key); shown[x ? 'add' : 'delete'](to);
+    }
+    if (a === 'act') lab.act[b.dataset.n](s, i);
     draw(true);
-    if (a === 'up' || a === 'down') { const j = a === 'up' ? i - 1 : i + 1; const q = x => form.querySelector(`[data-a="${x}"][data-l="${l}"][data-i="${j}"]`); (q(a).disabled ? q(a === 'up' ? 'down' : 'up') : q(a)).focus(); }
-    else if (a === 'act' && n) form.querySelector(`[data-n="${n}"]`)?.focus();
-    else if (a === 'add' || a === 'del') form.querySelector(`[data-a="add"][data-l="${l}"]`).focus();
+    if (a === 'up' || a === 'down') { const q = x => form.querySelector(`[data-a="${x}"][data-l="${l}"][data-i="${j}"]`); (q(a).disabled ? q(a === 'up' ? 'down' : 'up') : q(a)).focus(); }
+    else if (a === 'act') focus(`[data-n="${b.dataset.n}"]${b.dataset.i ? `[data-i="${i}"]` : ''}`);
+    else if (a === 'add') focus(`[data-row="${l}.${list.length - 1}"] .fields :is(input, select)`);
+    else if (a === 'del') focus(`[data-a="add"][data-l="${l}"]`);
   });
 }
 
@@ -207,7 +271,7 @@ function route() {
   const h = location.hash.slice(1), m = MODS.find(x => x.id === h);
   if (m) { tab = 'hoc'; lesson(m); } else if (h === 'on-tap') review(); else if (h === 'su-co') tickets(); else if (h === 'phong-van') interview(); else home();
   document.title = (m ? m.title : h === 'on-tap' ? 'Ôn tập' : h === 'su-co' ? 'Ticket sự cố' : h === 'phong-van' ? 'Phỏng vấn thiết kế' : 'Trang chủ') + ' · Phòng lab network';
-  document.querySelectorAll('header nav a').forEach(a => a.toggleAttribute('aria-current', a.hash.slice(1) === (m ? '' : h)));
+  document.querySelectorAll('header nav a').forEach(a => a.toggleAttribute('aria-current', a.hash.slice(1) === (m ? (m.level === 4 ? 'wifi' : '') : h)));
   scrollTo(0, 0);
   if (!first) main.querySelector('h1').focus({ preventScroll: true });
   first = false;

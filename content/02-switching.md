@@ -20,6 +20,8 @@ Qua mỗi router, MAC nguồn và đích được ghi lại, còn IP giữ nguy�
 
 ARP là broadcast nên không ra khỏi VLAN. Muốn đi từ VLAN này sang VLAN khác phải có thiết bị Layer 3: router-on-a-stick, SVI trên switch L3, hoặc subinterface trên FortiGate.
 
+[[hinh:switch-arp-mac]]
+
 ## Access và trunk
 
 - **Access port**: thuộc một VLAN, frame không có tag.
@@ -40,6 +42,8 @@ Quên chữ `add` là ghi đè cả danh sách, rớt toàn bộ VLAN cũ. Đây
 ## STP chặn loop
 
 Hai switch nối bằng hai dây sẽ tạo loop, broadcast nhân lên vô hạn. STP bầu root bridge (bridge ID thấp nhất) rồi chặn bớt port. Nên chủ động đặt priority cho switch core để nó làm root, và bật BPDU Guard ở port nối máy người dùng.
+
+[[hinh:switch-stp]]
 
 ```
 show vlan brief

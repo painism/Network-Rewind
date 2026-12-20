@@ -2,7 +2,7 @@
 //   node build.js          ghi content.js
 //   node build.js --check  chỉ kiểm tra content.js đã khớp với các file .md chưa (dùng trong CI)
 const fs = require('fs'), path = require('path'), { marked } = require('marked');
-const LABS = Object.keys(require('./labs.js'));
+const LABS = Object.keys(require('./labs.js')), FIGURES = require('./figures.js');
 const dir = path.join(__dirname, 'content'), outFile = path.join(__dirname, 'content.js');
 
 const errors = [];
@@ -34,6 +34,15 @@ function split(text, mark) {
 }
 const read = f => fs.readFileSync(path.join(dir, f), 'utf8').replace(/\r\n/g, '\n');
 
+// [[hinh:ten]] trên một dòng riêng → chỗ trống để app gắn hình
+const used = new Set();
+const figs = (text, file) => text.replace(/^\[\[hinh:([a-z0-9-]+)\]\]$/gm, (_, id) => {
+  if (!FIGURES[id]) errors.push(`${file}: không có hình "${id}" trong figures.js`);
+  if (used.has(id)) errors.push(`${file}: hình "${id}" đã dùng ở chỗ khác`);
+  used.add(id);
+  return `<div data-fig="${id}"></div>`;
+});
+
 function moduleOf(file) {
   const m = read(file).match(/^---\n([\s\S]*?)\n---\n([\s\S]*)$/);
   if (!m) return void errors.push(`${file}: thiếu phần --- khai báo --- ở đầu file`);
@@ -43,14 +52,14 @@ function moduleOf(file) {
   }));
   for (const k of ['id', 'level', 'port', 'title', 'summary']) if (!meta[k]) errors.push(`${file}: thiếu "${k}"`);
   if (!/^[a-z0-9-]+$/.test(meta.id || '')) errors.push(`${file}: id chỉ gồm chữ thường, số và dấu -`);
-  if (!['0', '1', '2', '3'].includes(meta.level)) errors.push(`${file}: level phải từ 0 đến 3`);
+  if (!['0', '1', '2', '3', '4'].includes(meta.level)) errors.push(`${file}: level phải từ 0 đến 4`);
   const labs = (meta.labs || '').split(',').map(s => s.trim()).filter(Boolean);
   for (const l of labs) if (!LABS.includes(l)) errors.push(`${file}: không có lab "${l}" trong labs.js`);
   const [lessons, quiz] = [split(m[2], '#')[0].body, split(m[2], '#').find(p => p.h === 'Quiz')];
   if (!quiz) errors.push(`${file}: thiếu phần "# Quiz"`);
   return {
     id: meta.id, level: +meta.level, port: meta.port, title: meta.title, summary: meta.summary, labs, file,
-    lessons: split(lessons, '##').slice(1).map(p => ({ h: p.h, html: marked.parse(p.body) })),
+    lessons: split(lessons, '##').slice(1).map(p => ({ h: p.h, html: marked.parse(figs(p.body, file)) })),
     quiz: split(quiz ? quiz.body : '', '###').slice(1).map(p =>
       ({ id: `${meta.id}-${hash(p.h)}`, q: inline(p.h), ...choices(p.body, `${file} › ${p.h}`) })),
   };
@@ -86,6 +95,7 @@ function interviewOf(file) {
 
 const files = fs.readdirSync(dir).filter(f => f.endsWith('.md')).sort();
 const data = { modules: files.filter(f => /^\d/.test(f)).map(moduleOf).filter(Boolean), tickets: ticketsOf('tickets.md'), interview: interviewOf('interview.md') };
+for (const id of Object.keys(FIGURES)) if (!used.has(id)) errors.push(`Hình "${id}" chưa được chèn vào bài nào`);
 const ids = [...data.modules.flatMap(m => [m.id, ...m.quiz.map(q => q.id)]), ...data.tickets.map(t => t.id), ...data.interview.map(t => t.id)];
 for (const id of ids.filter((x, i) => ids.indexOf(x) !== i)) errors.push(`Trùng id hoặc trùng câu hỏi: ${id}`);
 

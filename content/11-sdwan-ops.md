@@ -1,0 +1,222 @@
+---
+id: sdwan-ops
+level: 2
+port: SD-WAN 2
+title: "SD-WAN: vận hành"
+summary: Session khi đổi đường, overlay và ADVPN, shaping, và cách lần ra lỗi.
+labs:
+---
+
+## Session khi đổi đường: failover và fail-back
+
+Session mới: FortiGate tra route và policy ở gói đầu chiều đi, tra route (không tra policy) ở gói đầu chiều về, rồi lưu kết quả vào session. Sau đó không tra lại nữa, trừ khi session bị đánh dấu **dirty**.
+
+Dirty xảy ra khi có thay đổi route, firewall policy hoặc interface ảnh hưởng tới session. Với SD-WAN việc này rất thường vì member chết hoặc chất lượng đổi làm FIB và policy route đổi. Quy trình tra lại mặc định cho session không SNAT:
+
+1. Nếu session đang offload xuống NPU, NPU chuyển gói kế tiếp mỗi chiều lên CPU.
+2. Chiều đi: tra route và policy. Chiều về: chỉ tra route.
+3. Cập nhật session, bỏ cờ dirty.
+4. Policy vẫn là accept thì cho đi. Nếu giờ là deny thì session bị đánh dấu block, gói bị drop, session nằm đó tới hết hạn.
+
+**Session có SNAT**
+
+- Mặc định, khi route đổi mà route session đang dùng vẫn còn trong FIB thì session **không** bị dirty. Nó ở lại link cũ, và sẽ **không fail-back** khi link chính hồi phục.
+- Chỉ khi route đó bị gỡ khỏi FIB thì session mới dirty và được tra lại.
+- Bật `snat-route-change` để luôn tra lại session SNAT sau thay đổi route liên quan.
+- Cẩn thận: nếu đường mới cho ra **IP SNAT khác**, FortiGate drop gói và xoá session. Ứng dụng TCP phải mở kết nối mới. Vì vậy chỉ nên bật khi đường mới dùng cùng IP SNAT, ví dụ cùng một **IP pool** gắn vào policy. Không có IP pool, IP SNAT là IP của member đang chọn và sẽ đổi theo link.
+
+**preserve-session-route**
+
+Đặt trên interface. Khi bật, session ở nguyên member đang dùng miễn là route nó dùng còn trong FIB. Session có cờ `route_preserve`. Rất hợp để giữ nguyên link, nhưng cũng là lý do hay gặp khi session không chịu quay về link chính. Route bị gỡ thì session vẫn dirty và tra lại.
+
+[[hinh:sdwan-failover-session]]
+
+**Chiều về và session bất đối xứng**
+
+- Mặc định chiều về chỉ xét route qua đúng interface mà chiều đi đã vào, để giữ đối xứng. Hệ quả: chiều về không tự chuyển sang link tốt hơn.
+- Dirty do đổi interface chiều về do CPU xử lý, không offload. Lưu lượng lớn có thể làm CPU cao.
+- **Auxiliary session** (tắt mặc định, bật theo VDOM) cho phép chiều về đi link khác và vẫn offload được: gói đối xứng khớp session chính, gói bất đối xứng khớp session phụ.
+
+**Session đi qua hai FortiGate khác nhau (dual-hub, ADVPN)**
+
+Spoke đổi từ hub 1 sang hub 2 giữa chừng. Hub 2 chưa có session, thấy gói TCP không phải SYN nên drop. Cách xử lý, đặt trên **cả hai hub**:
+
+- `tcp-session-without-syn`: cho nhận session TCP mà gói đầu không phải SYN, miễn có policy cho phép. Mặc định tắt. Phải bật ở cấp VDOM trước rồi mới ở policy.
+- Tắt `anti-replay` trên policy (mặc định bật). Lý do: khi spoke quay lại hub 1, session cũ ở đó (timeout TCP established mặc định 3600 giây) vẫn còn nhưng số sequence đã lệch nên gói bị drop.
+
+Đổi lại hub không còn kiểm tra stateful cho TCP, nhưng spoke vẫn kiểm tra nên tài liệu coi là chấp nhận được.
+
+**Khi policy thay đổi**
+
+Mặc định (`firewall-session-dirty check-all`) mọi session dùng policy vừa sửa đều bị dirty và tra lại, có thể làm CPU cao nếu số session rất lớn. Đặt `check-new` để chỉ session mới bị kiểm theo cấu hình mới. Cấp policy chỉ có hiệu lực khi cấp VDOM đặt `check-policy-option`. Session theo `check-new` có cờ `persistent` và không có `may_dirty`.
+
+Nguồn: SD-WAN 7.0 Study Guide, tr. 119–139, 159, 162, 310–328.
+
+## Overlay IPsec, BGP và ADVPN cùng SD-WAN
+
+IPsec là giao thức tunnel hay dùng nhất cho overlay. IKE (UDP 500) lo bắt tay, ESP (IP protocol 50) mang dữ liệu. Gặp NAT thì **NAT-T** chuyển sang UDP 4500.
+
+**Chọn IKE version**
+
+- IKEv2 hỗ trợ **network ID**, cho phép nhiều tunnel giữa cùng một cặp địa chỉ gateway. Chỉ IKEv2 có. IKEv1 buộc mỗi tunnel phải khác cặp địa chỉ.
+- Muốn cắt quyền một spoke mà không dùng chứng chỉ thì cần IKEv1 với XAuth. IKEv2 trên FortiOS chỉ pass-through EAP, nên thu hồi quyền chỉ qua chứng chỉ.
+- Dùng ADVPN thì chọn IKEv2. Vì ADVPN thường đi cùng SD-WAN, IKEv2 là lựa chọn mặc định hợp lý.
+
+**Thiết kế hub-and-spoke mẫu**
+
+- Hub làm dial-up server (type dynamic) riêng cho từng underlay, mỗi cái là một overlay điểm-nhiều-điểm. Spoke là static, nối vào tất cả overlay để có nhiều đường tới mọi subnet.
+- Nên gom overlay theo ISP: cùng ISP thường có latency thấp hơn đi chéo ISP.
+- Hub đặt `net-device` tắt (bắt buộc để đưa tunnel dynamic vào SD-WAN, và cũng tốt cho hiệu năng). Spoke đặt `net-device` bật nếu muốn ADVPN.
+- IP của overlay cấp bằng mode-cfg, hoặc dùng tính năng exchange interface IP của FortiGate để đặt IP cố định (chỉ giữa hai FortiGate).
+- Phase 2 để mở (selector rộng), vì SD-WAN, FIB và policy mới là nơi quyết định hướng đi.
+- Hub nên dùng DPD kiểu on-demand để nhẹ tải.
+- Một interface loopback trên hub làm server cho SLA của spoke.
+- Routing: IBGP (giữ next hop, cần cho ADVPN) với hub làm **route reflector** để spoke nhận prefix của nhau, bật `ibgp-multipath` cho ECMP, dùng `neighbor-group` và `neighbor-range` để khỏi khai từng spoke, gắn `interface` và `update-source` để không có peering chéo overlay.
+- SD-WAN cần thấy mọi đường, nên bật **additional paths** để hub quảng bá nhiều đường cho mỗi prefix. Mặc định BGP chỉ quảng bá một.
+- Từ 7.0.1, routing table hiển thị gộp các route trùng prefix cho gọn. Dữ liệu vẫn đủ trong routing table database.
+
+**Hội tụ nhanh**
+
+- BGP: giảm keepalive, hold, connect timer, advertisement interval. Bật link down failover để peering tụt ngay khi interface của nó xuống, mặc định phải đợi hold timer.
+- DPD mặc định cần khoảng 80 giây phát hiện gateway chết (20 giây idle cộng 60 giây cho ba gói DPD không trả lời). Retry count 2 và interval 10 giây giảm còn khoảng 30 giây.
+
+**Overlay stickiness**
+
+Spoke-to-spoke mặc định đi qua hub, và hub có thể đẩy chéo sang overlay của ISP khác, làm tăng latency. Policy route giữ traffic trong cùng ISP chỉ là lựa chọn ưu tiên: không có route thì bị bỏ qua. Stickiness cũng giúp ADVPN không cố dựng shortcut qua underlay không với tới nhau (ví dụ Internet với MPLS).
+
+[[hinh:advpn-shortcut]]
+
+**ADVPN**
+
+- ADVPN (của Fortinet) cho spoke tự dựng tunnel trực tiếp, gọi là **shortcut**, giữa các spoke khi cần. Tunnel nối spoke với hub gọi là **parent**.
+- Cần `auto-discovery-sender` trên overlay phía hub nối với spoke, `auto-discovery-receiver` trên spoke, `auto-discovery-forwarder` trên link giữa hai hub. Cần routing động (BGP, OSPF, RIPv2).
+- Quy trình: hub phát hiện hai spoke nói chuyện, gửi **shortcut offer** cho spoke 1, spoke 1 gửi **query** qua hub tới spoke 2, spoke 2 gửi **reply** qua hub về. Sau đó hai spoke tự thương lượng IKE.
+- Đưa **parent** vào SD-WAN. Khi shortcut lên, nó xuất hiện như sub-interface trong rule, được đưa lên đầu danh sách và FortiGate bắt đầu đo bằng ping tới IP overlay của spoke kia sau khoảng 10 giây. Vì vậy **phải cho phép ping** trên overlay, nếu không probe thất bại và shortcut bị coi là dead.
+- Shortcut kế thừa lifetime của parent (thường vài giờ). Đặt idle timeout để hạ shortcut không dùng (traffic probe không tính). Mặc định shortcut **không** xuống theo parent: dùng `auto-discovery-shortcuts dependent` nếu muốn.
+- Khi dual-hub mà parent xuống, shortcut cũ vẫn sống và chiếm cặp địa chỉ nên shortcut mới qua hub kia không dựng được. Đặt **network ID** khác nhau cho từng overlay để cả hai tồn tại.
+- Security: spoke-to-spoke qua shortcut không đi qua hub nữa, nên kiểm tra phải làm ngay tại site.
+
+**FEC và nhân bản gói**
+
+- **FEC** gửi thêm gói parity qua tunnel IPsec để bên nhận khôi phục gói mất. Chỉ chạy giữa hai FortiGate. Đổi lại tốn băng thông và tự tắt hardware offload cho traffic đó. Thông số: `fec-base`, `fec-redundant`, `fec-send-timeout`; chọn chiều bằng `fec-egress` và `fec-ingress`, và bật `fec` trên policy.
+- **Packet duplication** gửi bản sao y nguyên qua thêm member khác (bất kể loại). `duplication-max-num` là tổng số bản gồm cả bản gốc. Chế độ `force` luôn nhân bản. Chế độ `on-demand` chỉ nhân bản khi member ra không đạt target nào (hoặc không có target). Phía nhận bật `packet-de-duplication` để chỉ nhận bản đến đầu tiên.
+
+Nguồn: SD-WAN 7.0 Study Guide, tr. 204–257.
+
+## Traffic shaping cơ bản
+
+- **Policing**: drop gói vượt giới hạn. **Shaping**: policing cộng chỉnh hàng đợi ưu tiên để đạt mức bảo đảm. **Queuing**: gửi theo thứ tự ưu tiên.
+- Ba cách: shaper theo policy, per-IP, và shaping profile theo interface.
+
+**Shaper và traffic shaping policy**
+
+- **Maximum bandwidth**: vượt là drop. **Guaranteed bandwidth**: FortiGate cố đạt mức này bằng cách nâng ưu tiên hàng đợi của luồng khi nó chưa đạt, thay vì drop. Mức bảo đảm phải nhỏ hơn nhiều so với dung lượng interface, nếu không traffic khác bị trễ và rớt. Hai trang của tài liệu mô tả guaranteed hơi khác nhau (một trang nói chỉ drop sau khi vượt mức bảo đảm), nên đừng dựa vào guaranteed để tính chuyện drop.
+- **Priority** high, medium, low quyết định ai được trước khi tranh chấp.
+- Shared shaper có hai chế độ: chia chung cho mọi policy dùng shaper, hoặc áp riêng từng policy.
+- **Per-IP shaper**: giới hạn băng thông và số session đồng thời cho mỗi địa chỉ IP. Một IP cũng được đủ mức đó, mười IP thì tổng gấp mười.
+- **Traffic shaping policy** khớp traffic giống firewall policy (cả ứng dụng, nhóm ứng dụng, URL category) rồi chọn hành động: apply shaper, hoặc gán vào một class ID. Muốn theo ứng dụng, firewall policy phải bật application control (và web filter nếu theo URL category).
+- Shaper chỉ tác động chiều gốc. Muốn chiều về, bật **reverse shaper**.
+- Cơ chế là token bucket. Lúc bắt đầu có traffic, trong giây đầu tốc độ có thể lên tới 2 lần mức cấu hình rồi mới về mức cấu hình.
+
+**Shaping theo interface (hợp SD-WAN)**
+
+Mỗi member có tốc độ khác nhau, nên cấu hình theo **phần trăm** băng thông ra của interface:
+
+1. Phân loại traffic vào các class (class ID từ 2 đến 31, tối đa 30 class) bằng traffic shaping policy.
+2. Trong shaping profile, mỗi class có guaranteed %, maximum % và priority.
+3. Gán profile cho interface đã khai outbound bandwidth.
+
+Ví dụ: class 70% trên link 100 Mbps được bảo đảm 70 Mbps, trên link 80 Mbps được 56 Mbps.
+
+Cách chia: mọi class nhận phần bảo đảm trước, phần còn lại chia cho class priority cao hơn. Nếu nhiều class cùng priority thì chia phần còn lại theo tỉ lệ guaranteed % của chúng.
+
+**Debug**
+
+- Cấu hình bằng Kbps nhưng lệnh debug hiển thị KBps.
+- Debug flow: `exceeded shaper limit, drop` khi vượt maximum bandwidth của shaper chung hoặc per-IP. `Denied by quota check` khi một IP vượt số session đồng thời của per-IP shaper.
+- Session table có hiện shaper đang áp và bộ đếm gói bị drop.
+
+Nguồn: SD-WAN 7.0 Study Guide, tr. 261–288.
+
+## Quản lý tập trung: FortiManager và FortiAnalyzer
+
+- **FortiManager** giúp triển khai SD-WAN cho nhiều thiết bị: cấp SD-WAN template, CLI template, policy package; zero-touch provisioning; theo dõi trạng thái; lưu revision.
+- Hai cách cấu hình: **per-device** (đặt riêng từng thiết bị, đối tượng lưu ở Device Manager nên không dùng lại được) và **central management** (template dùng chung, lưu trong object database của ADOM). Template hợp với nhiều site cùng cấu hình.
+- **Meta field**: biến có giá trị riêng cho từng thiết bị. Trong member của SD-WAN template, chỉ dùng được cho interface và gateway. Gõ `$` để chọn từ danh sách. Thiết lập khác (ví dụ source của probe) dùng CLI template tham chiếu meta field.
+- Member SD-WAN không dùng normalized interface và phải gõ tên interface thật (hoặc meta field). Policy cho SD-WAN phải tham chiếu **zone**, không member. Còn phía bên kia của policy thường là normalized interface cần có mapping.
+- Trước khi cài SD-WAN, gỡ mọi tham chiếu member ở policy, nếu không FortiManager không cài được.
+- **VPN Manager** (bật theo ADOM) dựng topology IPsec bằng community: full mesh, star, dial-up. Với SD-WAN phải **tắt VPN Zone** để tunnel không bị nhét vào interface zone (SD-WAN không nhận interface zone làm member). Với ADVPN: tắt Add Route trên hub, bật ADVPN và `net-device` ở spoke bằng script hoặc CLI template.
+- SD-WAN Monitor trên FortiManager cần làm mới thủ công (hoặc đặt chu kỳ). Phần trăm sử dụng member tính dựa trên `estimated-upstream-bandwidth` và `estimated-downstream-bandwidth`.
+- **FortiAnalyzer** gom log từ các FortiGate. Trong log Forward Traffic, bật hai cột **SD-WAN Rule Name** và **SD-WAN Quality** (tắt mặc định) để biết session khớp rule nào, đi member nào và vì sao. Mục log riêng cho SD-WAN ghi các lần member đổi trạng thái. Một số biểu đồ FortiView cần log SLA, mà log này tắt mặc định, bật bằng `sla-fail-log-period` và `sla-pass-log-period`.
+- Hai báo cáo có sẵn: **Secure SD-WAN Assessment** chạy trước khi triển khai để xem mẫu traffic hiện tại, **Secure SD-WAN Report** chạy sau để xem tình trạng.
+
+Nguồn: SD-WAN 7.0 Study Guide, tr. 33–63, 47–54.
+
+## Lệnh debug và cách đọc
+
+```
+diagnose sys sdwan member
+diagnose sys sdwan zone
+diagnose sys sdwan health-check status
+diagnose sys sdwan service
+diagnose firewall proute list
+diagnose sys sdwan sla-log
+diagnose sys sdwan internet-service-app-ctrl-list
+diagnose sys link-monitor interface
+get system session list
+```
+
+Cách đọc từng lệnh:
+
+- **`diagnose sys sdwan member`**: seq, gateway (cả gateway FortiGate tự dò), weight của từng member. Seq phải khớp số `edit` trong `config member`.
+- **`diagnose sys sdwan zone`**: zone nào chứa member nào. Dùng khi member không nhận route vì nằm sai zone: static route tham chiếu zone, mà member không ở trong zone thì FortiOS không sinh route cho member đó, và rule sẽ bỏ qua member ấy.
+- **`diagnose sys sdwan health-check status`**: theo từng performance SLA, mỗi member có state (alive hay dead), loss, latency, jitter và `sla_map`. Đọc `sla_map` theo bitmask ở phần SLA.
+- **`diagnose sys sdwan service`**: trạng thái từng rule: tiêu chí khớp, mode, và danh sách member từ **trên xuống dưới**, trên cùng là preferred. Có trường `sla(0x..)` cho biết target nào của rule được đạt. Với Best quality, đọc số metric (đã hiệu chỉnh) để hiểu vì sao member thấp hơn vẫn thua. Với `custom-profile-1`, dòng có link quality index.
+- **`diagnose firewall proute list`**: policy route dưới góc nhìn kernel. Phân loại bằng ID (tới 65535 là thường, trên 65535 có `vwl_service` là SD-WAN rule, không có là ISDB). Danh sách member đọc từ **trái sang phải**. Có hit count và lần khớp cuối, dùng để biết rule có thật sự được dùng không.
+- **Debug flow**: dòng báo khớp policy route cho ID. ID đó đối chiếu với `proute list`. Nếu khớp một policy route thường thì SD-WAN rule không bao giờ được xét.
+- **Session** (`get system session list`): `sdwan_mbr_seq` là member đang dùng, `sdwan_service_id` là rule (0 nghĩa là implicit rule, tức routing thường). Cờ `may_dirty`, `dirty`, `route_preserve`, `persistent` cho biết session có được tra lại hay không. `dev` là chỉ số interface, đổi ra tên bằng `diagnose netlink interface list`.
+- **`sla-log`**: số đo 10 phút gần nhất, cần tên performance SLA và seq member.
+- **Link monitor** (`diagnose sys link-monitor interface`): cùng dữ liệu health check, cộng băng thông đang dùng. Bản `link-monitor-passive` cho dữ liệu passive.
+- **Internet service**: `diagnose internet-service id-summary`, `id`, `info`, `match` cho biết dịch vụ ISDB và IP của nó. `info` và `match` là lệnh global, cần chỉ rõ VDOM.
+- **Application cache** (`diagnose sys sdwan internet-service-app-ctrl-list`): từng mục có ID ứng dụng, bộ ba, thời điểm tạo. Dùng `get application name status` để dịch ID sang tên.
+- **Tunnel IPsec**: `diagnose vpn tunnel list` để thấy tunnel ID dùng làm gateway.
+
+Trình tự khi traffic đi sai link:
+
+1. Debug flow: khớp policy route nào? ID thường hay ID của rule?
+2. Nếu không khớp rule: route tốt nhất tới đích có phải member không (`get router info routing-table details` rồi `diagnose sys sdwan zone`)?
+3. `diagnose sys sdwan service`: member nào ở đầu, có alive, có đạt `sla`?
+4. `health-check status`: dead hay alive, số đo hợp lý không? Passive thì nhớ là không bao giờ dead.
+5. Session: `sdwan_service_id`, cờ dirty, `route_preserve`, policy có SNAT không?
+
+Nguồn: SD-WAN 7.0 Study Guide, tr. 73, 93–95, 109–110, 146, 156–157, 160–161, 190–191, 284–288, 300–301.
+
+# Quiz
+
+### Session TCP có SNAT đang chạy qua WAN1. WAN1 chết, `snat-route-change` đã bật, policy không có IP pool, WAN2 có IP khác. Kết quả?
+- [x] Gói bị drop và session bị xoá, ứng dụng phải kết nối lại
+- [ ] Session chuyển sang WAN2 mượt và giữ nguyên kết nối
+- [ ] Session ở nguyên WAN1 cho tới khi hết hạn
+- [ ] Session được nhân đôi trên cả hai link
+> Tra lại session cho ra IP SNAT mới nên FortiGate drop gói và xoá session. Gắn IP pool cố định vào policy để IP SNAT không đổi theo link.
+
+### Link chính đã hồi phục nhưng session cũ vẫn nằm trên link phụ. Session có cờ `route_preserve`. Thiết lập nào gây ra?
+- [x] `preserve-session-route` bật trên interface đang dùng
+- [ ] `snat-route-change` đang tắt
+- [ ] `hold-down-time` đặt quá thấp
+- [ ] `anti-replay` đang bật trên policy
+> Cờ `route_preserve` do `preserve-session-route` ở cấp interface. Session ở lại member cũ miễn là route nó dùng còn trong FIB.
+
+### Shortcut ADVPN vừa lên nhưng nhanh chóng bị coi là dead. Overlay trên spoke chưa mở ping. Vì sao ping lại quan trọng?
+- [x] SD-WAN đo shortcut bằng ping tới IP overlay của spoke bên kia
+- [ ] ADVPN cần ping để dựng IKE phase 2
+- [ ] Hub dùng ping để cấp địa chỉ mode-cfg
+- [ ] Ping giữ shortcut khỏi bị idle timeout
+> Probe SLA của shortcut là ping, không có access ping thì probe thất bại và shortcut bị đánh dấu dead. Traffic probe cũng không được tính là traffic người dùng nên không ngăn idle timeout.
+
+### Shaper có maximum bandwidth 30 Mbps và guaranteed 10 Mbps. Traffic khớp policy lên tới 40 Mbps. Điều gì đúng?
+- [x] Phần vượt quá 30 Mbps bị drop
+- [ ] Toàn bộ traffic bị drop tới khi về dưới 30 Mbps
+- [ ] Shaper không làm gì vì chưa tắc nghẽn
+- [ ] Phần vượt 30 Mbps được xếp hàng chờ, không bị drop
+> Maximum bandwidth là trần: vượt là drop (cơ chế token bucket). Guaranteed chỉ là mức FortiGate cố đạt bằng cách nâng ưu tiên hàng đợi, không phải trần.

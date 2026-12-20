@@ -31,6 +31,8 @@ Trên sơ đồ có hai đường, ngoài đời hỏng cùng lúc:
 
 Gói đi qua firewall A, gói về qua firewall B. Firewall B không có session nên bỏ gói.
 
+[[hinh:asym-routing]]
+
 - Hay gặp khi: hai firewall độc lập ở hai site, hai đường WAN, PBR chỉ làm một chiều.
 - Cách xử lý, ưu tiên từ trên xuống: chỉnh routing cho đối xứng, SNAT tại firewall để ép gói về, đồng bộ session giữa hai firewall.
 - Tắt kiểm tra trạng thái (`asymroute` trên FortiGate) làm firewall mất khả năng bảo vệ. Chỉ dùng để chẩn đoán.
@@ -38,6 +40,8 @@ Gói đi qua firewall A, gói về qua firewall B. Firewall B không có session
 ## Trùng dải IP khi sáp nhập
 
 Hai công ty đều dùng `192.168.1.0/24`, cần nối VPN ngay.
+
+[[hinh:trung-ip]]
 
 ```
 Công ty A 192.168.1.0/24  -> nhìn từ B là 10.101.1.0/24
@@ -71,6 +75,8 @@ Thường xuất phát từ yêu cầu di chuyển máy ảo mà giữ nguyên I
 | Cold: có chỗ, chưa có hệ thống | Ngày tới tuần | Thấp |
 | Warm: có hệ thống, dữ liệu sao chép định kỳ | Giờ | Vừa |
 | Hot: chạy song song | Phút hoặc ít hơn | Cao |
+
+[[hinh:dr-site]]
 
 - Sao chép đồng bộ cho RPO gần 0 nhưng ứng dụng phải chờ độ trễ của đường truyền, nên hai site không được quá xa nhau.
 - Backup phải có bản **offline hoặc không sửa được**. Sao chép sang DR không chống được ransomware, vì dữ liệu bị mã hoá cũng được sao chép theo.

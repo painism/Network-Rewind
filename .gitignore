@@ -1,1 +1,4 @@
 node_modules/
+# Tài liệu gốc có bản quyền: chỉ để đọc tại máy, không đưa lên repo
+Source Document/
+*.pdf

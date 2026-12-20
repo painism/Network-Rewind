@@ -57,6 +57,36 @@ test('PAT tránh trùng port, kể cả ở 65535', () => {
   eq(Net.pat(s, { src: 'a', sport: 65535, dst: 'x', dport: 1 }, 'p').isNew, false);
 });
 
+test('SD-WAN: thứ tự chọn link', () => {
+  const run = (mode, lats, thr = 10) => Net.sdwan({ mode, thr, sla: { lat: 100, jit: 30, loss: 2 }, members: lats.map((lat, i) => ({ n: 'ABC'[i], up: lat !== null, lat, jit: 1, loss: 0, cost: [10, 5, 7][i] })) }).wins.map(x => x.n).join('');
+  eq(run('best', [100, 91]), 'A'); eq(run('best', [100, 90]), 'B'); eq(run('best', [100, 100], 0), 'A');
+  eq(run('cost', [200, 200, 200]), 'B'); eq(run('cost', [50, 200, 60]), 'C'); // không link nào đạt SLA thì vẫn xếp theo cost
+  eq(run('max', [50, 200, 60]), 'AC'); eq(run('max', [200, 200, null]), 'AB');
+  eq(run('manual', [null, 900, 1]), 'B'); eq(run('manual', [null, null]), '');
+});
+
+test('802.1X dừng đúng chốt', () => {
+  const at = x => { const r = Net.radius({ ...LABS.radius.init(), ...x }); return r.ok ? r.vlan : r.steps.at(-1).name; };
+  eq(at({}), '20'); eq(at({ nas: '10.0.0.11' }), 'Tới RADIUS'); eq(at({ sec: 'x' }), 'Shared secret'); eq(at({ ca: false }), 'Cert của server');
+  eq(at({ eap: 'tls' }), 'Danh tính'); eq(at({ eap: 'tls', cert: true, pass: false }), '20'); eq(at({ override: false }), 'Áp VLAN'); eq(at({ group: 'vendor' }), 'DHCP');
+});
+
+test('FortiManager: trạng thái sau từng thao tác', () => {
+  const run = (auto, ...acts) => { const s = { ...LABS.fmg.init(), auto }; acts.forEach(a => Net.fmgDo(s, a)); const r = Net.fmg(s); return [r.config, r.device, r.pack, s.fgt.pol.length].join(); };
+  const none = 'Không có gì chờ';
+  eq(run(true), `Synchronized,${none},Installed,1`);
+  eq(run(true, 'dns'), 'Synchronized,Modified,Installed,1');
+  eq(run(true, 'pol'), `Synchronized,${none},Modified,1`);
+  eq(run(true, 'pol', 'dev'), `Synchronized,${none},Modified,1`); // install device only không đẩy policy
+  eq(run(true, 'local'), `Synchronized,${none},Out-of-sync,2`);
+  eq(run(true, 'local', 'all'), `Synchronized,${none},Installed,1`); // policy tại chỗ bị xoá
+  eq(run(false, 'local'), `Out-of-Sync,${none},Out-of-sync,2`);
+  eq(run(false, 'local', 'import'), `Out-of-Sync,${none},Out-of-sync,2`); // chưa retrieve thì import không thấy policy mới
+  eq(run(false, 'dns', 'local'), 'Conflict,Modified,Out-of-sync,2');
+  eq(run(true, 'pol', 'local'), `Synchronized,${none},Conflict,2`);
+  eq(run(true, 'dns', 'local'), 'Synchronized,Modified,Out-of-sync,2'); // auto-update không nuốt thay đổi đang chờ
+});
+
 test('thiết kế: điểm hỏng đơn', () => {
   const all = { isp2: true, fw2: true, core2: true, dual: true }, spof = s => Net.topo(s).spof.map(x => x.n).join();
   eq(spof({ arch: 'flat' }), 'ISP1,FW1,CORE1');
@@ -72,7 +102,7 @@ test('tính dung lượng', () => {
   eq(r.ports, 444); eq(r.sw, 10); eq(r.over, 2.4); eq(r.len, 23); eq(r.net, 600);
 });
 
-// Mỗi thử thách phải: chưa đạt lúc mở lab, và đạt được khi làm theo gợi ý. Thêm thử thách mới thì thêm lời giải vào đây.
+// Mỗi nhiệm vụ phải: chưa đạt lúc mở lab, và đạt được khi làm theo gợi ý. Thêm nhiệm vụ mới thì thêm lời giải vào đây.
 const SOLVE = {
   'subnet.a': s => { s.ip = '10.20.30.40'; s.len = '26'; }, 'subnet.b': s => { s.ip = '172.16.5.1'; s.len = '22'; },
   'l2.a': s => { s.router = s.t20 = true; s.bvlan = '20'; }, 'l2.b': s => { s.bnet = '10'; },
@@ -83,14 +113,21 @@ const SOLVE = {
   'acl.b': s => s.rules.unshift({ act: 'permit', proto: 'udp', src: 'any', dst: 'any', port: '67' }),
   'acl.c': s => { s.rules = [['permit', 'host 10.0.10.25', 'any'], ['deny', '10.0.10.0 0.0.0.255', '10.0.20.0 0.0.0.255'], ['permit', 'any', 'any']].map(([act, src, dst]) => ({ act, proto: 'ip', src, dst, port: '' })); },
   'nat.a': s => { LABS.nat.act.send(s); s.src = '10.0.1.30'; LABS.nat.act.send(s); }, 'nat.b': s => { s.src = '10.0.1.30'; LABS.nat.act.send(s); },
-  'forti.a': s => { LABS.forti.act.pWeb(s); s.policies[2].dst = 'VIP'; },
+  'forti.d': s => { s.policies[0].on = false; },
+  'forti.a': s => { s.policies[2].dst = 'VIP'; },
   'forti.b': s => { s.routes[1].ad = '10'; s.routes[1].pri = '5'; },
-  'forti.c': s => { s.up.wan1 = false; s.policies.push(LABS.forti.blank.policies()); },
+  'forti.c': s => { s.policies.push(LABS.forti.blank.policies()); },
   'pbr.a': s => { s.policies.push(LABS.pbr.blank.policies()); },
-  'pbr.b': s => { s.policies.push(LABS.pbr.blank.policies()); s.proutes.unshift(LABS.pbr.blank.proutes()); },
-  'pbr.c': s => { s.policies.push(LABS.pbr.blank.policies()); s.proutes[0].port = '443'; },
+  'pbr.b': s => { s.proutes.unshift(LABS.pbr.blank.proutes()); },
+  'pbr.c': s => { s.proutes[0].port = '443'; },
   'vpn.a': s => { s.b.p1 = s.a.p1; }, 'vpn.b': s => { s.b = { ...s.a, local: s.a.remote, remote: s.a.local }; },
   'sdwan.a': s => { s.mode = 'cost'; s.members[0].loss = '10'; }, 'sdwan.b': s => { s.members[0].loss = '10'; },
+  'sdwan.c': s => { s.thr = '0'; }, 'sdwan.d': s => { s.mode = 'max'; s.sla.lat = '50'; },
+  'radius.a': s => { s.nad = '10.0.0.11'; }, 'radius.b': s => { s.override = true; },
+  'radius.c': s => { s.eap = 'tls'; s.cert = true; }, 'radius.d': s => { s.v30 = true; },
+  'fmg.a': s => { Net.fmgDo(s, 'dns'); Net.fmgDo(s, 'dev'); },
+  'fmg.b': s => ['import', 'pol', 'all'].forEach(a => Net.fmgDo(s, a)),
+  'fmg.c': s => ['retrieve', 'import'].forEach(a => Net.fmgDo(s, a)),
   'topo.a': s => { s.isp2 = true; }, 'topo.b': s => { s.isp2 = s.fw2 = s.core2 = s.dual = true; },
   'topo.c': s => { s.isp2 = s.fw2 = s.core2 = s.dual = true; s.down = ['ISP1', 'FW1', 'CORE1']; },
   'sizing.a': s => { s.upg = '10'; }, 'sizing.b': s => { s.poe = '740'; },
@@ -100,12 +137,35 @@ for (const [id, lab] of Object.entries(LABS)) test(`lab ${id}`, () => {
   assert(lab.form(lab.init()) && lab.out(lab.init()));
   for (const t of lab.tasks) {
     const s = lab.init(), key = `${id}.${t.id}`;
+    t.set?.(s);
+    assert(t.story && t.do.length && t.learn && t.hint, `${key} thiếu story, do, learn hoặc hint`);
     assert(!t.ok(s), `${key} đã đạt sẵn lúc mở`);
     assert(SOLVE[key], `${key} chưa có lời giải mẫu trong test.js`);
     SOLVE[key](s);
     assert(t.ok(s), `${key} không đạt được bằng lời giải mẫu`);
-    assert(!/undefined|NaN/.test(lab.form(s) + lab.out(s)), `${key} hiện undefined/NaN`);
+    assert(!/undefined|NaN/.test(lab.form(s) + (lab.top?.(s) ?? '') + lab.out(s)), `${key} hiện undefined/NaN`);
   }
+});
+
+const Fig = require('./fig.js'), FIGURES = require('./figures.js');
+for (const [id, f] of Object.entries(FIGURES)) test(`hình ${id}`, () => {
+  assert(f.title && f.views.length);
+  f.views.forEach((v, n) => v.steps.forEach((s, i) => {
+    assert(s.t, `kịch bản ${n + 1} bước ${i + 1} thiếu lời giải thích`);
+    const html = Fig.draw(f, n, i); // path sai link thì ném lỗi ở đây
+    assert(!/undefined|NaN/.test(html), `kịch bản ${n + 1} bước ${i + 1} hiện undefined/NaN`);
+    for (const x of [...(s.off || []), ...Object.keys(s.label || {})]) assert(f.links[x] || f.nodes[x], `không có "${x}"`);
+    for (const x of [...(s.hot || []), ...Object.keys(s.sub || {})]) assert(f.nodes[x], `không có nút "${x}"`);
+    for (const k of Object.keys(s.sub || {})) assert(f.nodes[k].sub, `nút "${k}" cần sub mặc định`);
+    if (s.hit) eq((html.match(/class="hit"/g) || []).length, [].concat(s.hit).length, `hit sai ở kịch bản ${n + 1} bước ${i + 1}`);
+  }));
+  if (!f.nodes) return;
+  for (const [k, n] of Object.entries(f.nodes)) assert(!n.i || Fig.ICONS[n.i], `nút ${k}: không có icon "${n.i}"`);
+  const B = Object.entries(f.nodes).map(([k, n]) => { const { w, h } = Fig.size(n); return { k, l: n.x - w / 2, r: n.x + w / 2, t: n.y - h / 2, b: n.y + h / 2 }; });
+  B.forEach((a, i) => {
+    assert(a.l >= 0 && a.r <= (f.w || 440) && a.t >= 0 && a.b <= f.h, `nút ${a.k} tràn khỏi hình`);
+    for (const b of B.slice(i + 1)) assert(a.r <= b.l || b.r <= a.l || a.b <= b.t || b.b <= a.t, `nút ${a.k} đè lên ${b.k}`);
+  });
 });
 
 test('giá trị người dùng nhập được escape', () => {
@@ -116,6 +176,6 @@ test('giá trị người dùng nhập được escape', () => {
       const p = key.split('.'), last = p.pop();
       p.reduce((o, k) => o[k], s)[last] = x;
     }
-    assert(!(lab.form(s) + lab.out(s)).includes('<img'));
+    assert(!(lab.form(s) + (lab.top?.(s) ?? '') + lab.out(s)).includes('<img'));
   }
 });

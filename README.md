@@ -1,6 +1,6 @@
 # Phòng lab network
 
-Tài liệu tương tác tiếng Việt để ôn kiến thức network engineer, từ subnet tới thiết kế hạ tầng. Đọc bài, tự chỉnh route, ACL và firewall policy ngay trên trang, làm trắc nghiệm, xử lý ticket sự cố, rồi luyện đề phỏng vấn thiết kế.
+Tài liệu tương tác tiếng Việt để ôn kiến thức network engineer, từ subnet tới SD-WAN, wireless và thiết kế hạ tầng. Đọc bài có topology cho gói tin chạy từng bước, tự chỉnh route, ACL và firewall policy ngay trên trang, làm trắc nghiệm, xử lý ticket sự cố, rồi luyện đề phỏng vấn thiết kế.
 
 ![Lab FortiGate: gói tin đi qua từng chốt](docs/lab-fortigate.png)
 
@@ -23,14 +23,22 @@ Tải về (nút **Code → Download ZIP**), giải nén rồi mở `index.html`
 | | [FortiGate](content/07-fortigate.md) | Gói qua VIP, RPF, route, policy, SNAT |
 | Nâng cao | [Policy-based routing](content/08-pbr.md) | Policy route trên FortiGate |
 | | [IPsec VPN](content/09-ipsec.md) | Sửa tunnel lệch cấu hình |
-| | [SD-WAN và HA](content/10-sdwan-ha.md) | Chọn link theo SLA, bầu primary |
-| Thiết kế | [Thiết kế hạ tầng phổ biến](content/11-design.md) | Dựng sơ đồ rồi phá thử, tính dung lượng |
-| | [Các trường hợp đặc biệt](content/12-design-special.md) | |
+| | [SD-WAN: chọn đường](content/10-sdwan.md) | Chọn link theo bốn chiến lược |
+| | [SD-WAN: vận hành](content/11-sdwan-ops.md) | |
+| | [HA trên FortiGate](content/12-ha.md) | Bầu primary |
+| | [FortiManager: đồng bộ và install](content/13-fortimanager.md) | Install, retrieve, import |
+| | [FortiManager: vận hành](content/14-fortimanager-ops.md) | |
+| Thiết kế | [Thiết kế hạ tầng phổ biến](content/15-design.md) | Dựng sơ đồ rồi phá thử, tính dung lượng |
+| | [Các trường hợp đặc biệt](content/16-design-special.md) | |
+| Wireless | [Wi-Fi: nền tảng và thiết kế](content/17-wifi.md) | |
+| | [Cisco và Aruba: kiến trúc wireless](content/18-wifi-vendor.md) | |
+| | [Wi-Fi với RADIUS: ISE và ClearPass](content/19-wifi-radius.md) | Đăng nhập 802.1X qua sáu chốt |
 
-Thêm 12 [đề phỏng vấn thiết kế](content/interview.md) có đáp án mẫu và 7 [ticket sự cố](content/tickets.md) có log và cấu hình để chẩn đoán.
+Thêm 12 [đề phỏng vấn thiết kế](content/interview.md) có đáp án mẫu và 16 [ticket sự cố](content/tickets.md) có log và cấu hình để chẩn đoán.
 
 ## Giới hạn cần biết
 
+- Bài học do AI soạn, chưa có kỹ sư nào duyệt lại toàn bộ. Bài SD-WAN và FortiManager tổng hợp từ SD-WAN 7.0 và FortiManager 7.2 Study Guide của Fortinet, có ghi số trang. Ticket và đề phỏng vấn là tình huống tự dựng. Thấy sai thì mở issue hoặc sửa thẳng file bài.
 - Lab là **mô phỏng rút gọn** để học nguyên lý, không thay được thiết bị thật, EVE-NG hay GNS3. Chỗ nào lược bớt đều có ghi chú ngay trong lab.
 - Lệnh viết cho Cisco IOS/IOS-XE và FortiOS 7.x. Kiểm tra lại với tài liệu đúng phiên bản trước khi gõ lên máy thật.
 - IP public trong ví dụ lấy từ dải dành cho tài liệu (RFC 5737).
@@ -39,4 +47,4 @@ Thêm 12 [đề phỏng vấn thiết kế](content/interview.md) có đáp án 
 
 Sửa một bài hay thêm câu hỏi chỉ cần sửa file Markdown. Xem [CONTRIBUTING.md](CONTRIBUTING.md).
 
-Dự án độc lập, không liên kết với Cisco hay Fortinet. Tên sản phẩm thuộc về chủ sở hữu tương ứng. Giấy phép [MIT](LICENSE).
+Dự án độc lập, không liên kết với Cisco, Fortinet hay HPE Aruba. Mọi hình và icon đều tự vẽ, không dùng ảnh hay icon của hãng. Tên sản phẩm thuộc về chủ sở hữu tương ứng. Giấy phép [MIT](LICENSE).

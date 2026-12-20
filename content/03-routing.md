@@ -15,6 +15,8 @@ labs: route
 
 Hệ quả: route OSPF `/24` thắng static `/16`, dù static có AD thấp hơn. Hai prefix khác nhau thì không bao giờ so AD với nhau.
 
+[[hinh:route-longest-match]]
+
 ## AD mặc định: Cisco và FortiGate
 
 | Nguồn route | Cisco IOS | FortiOS |
@@ -39,6 +41,8 @@ ip route 0.0.0.0 0.0.0.0 198.51.100.1 250
 ```
 
 Bẫy: next-hop chết nhưng interface vẫn up thì route không bị gỡ. Cần IP SLA với track (Cisco) hoặc `config system link-monitor` (FortiGate).
+
+[[hinh:route-floating]]
 
 ## FortiGate có thêm priority
 
