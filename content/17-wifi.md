@@ -10,17 +10,19 @@ labs:
 ## Băng tần và kênh
 
 - **2.4 GHz**: tầm xa, xuyên tường tốt, nhưng chỉ có 3 kênh không chồng nhau (1, 6, 11 với độ rộng 20 MHz). Nhiễu từ Bluetooth, lò vi sóng.
-- **5 GHz**: nhiều kênh hơn, một số kênh (DFS) phải nhường radar. AP đổi kênh khi gặp radar nên client có thể rớt vài giây.
+- **5 GHz**: nhiều kênh hơn, một số kênh (DFS) phải nhường radar. AP phải đổi kênh khi gặp radar nên client có thể bị gián đoạn.
 - **6 GHz** (Wi-Fi 6E trở lên): kênh rộng, sạch, không có thiết bị đời cũ. Tầm ngắn hơn 5 GHz.
 - Độ rộng kênh 40/80/160 MHz tăng tốc độ nhưng làm giảm số kênh. Môi trường đông AP nên giữ 20 MHz (2.4 GHz) và 20 hoặc 40 MHz (5 GHz).
 
 Đọc thêm: bảng kênh và quy định công suất khác nhau theo quốc gia (regulatory domain). Đặt đúng country code trên controller.
 
+Nguồn: [Cisco: Wireless RF Reference Guide](https://www.cisco.com/c/en/us/td/docs/wireless/controller/9800/technical-reference/wireless-rf-reference-guide.html), [Cisco: Best Practices cho thiết bị Apple](https://www.cisco.com/c/en/us/products/collateral/wireless/access-points/enterprise-best-practices-ios-ipados-wp.pdf)
+
 ## Co-channel và airtime
 
 - **Co-channel interference (CCI)**: hai AP cùng kênh nghe thấy nhau thì phải **chia nhau airtime**, dù không gây lỗi gói. Đây là lý do "thêm AP mà Wi-Fi chậm hơn".
 - **Adjacent-channel**: kênh lệch nhau (ví dụ 1 và 3) chồng phổ. AP không đọc được frame của bên kia nên không nhường nhau được, mỗi bên chỉ là nhiễu của bên còn lại. Vì vậy nên tránh hẳn, dùng 1, 6, 11.
-- Cách giảm: tắt data rate thấp (1, 2, 5.5 Mbps) để cell nhỏ lại, hạ công suất AP, bỏ SSID thừa (mỗi SSID thêm beacon chiếm airtime). Meraki khuyên không quá 3 SSID trên mỗi AP, chỉ lên tới 5 khi thật cần.
+- Cách giảm: tắt data rate thấp (1, 2, 5.5 Mbps) để beacon và ACK tốn ít airtime hơn (đừng tắt ở nơi AP thưa, client ở xa sẽ mất sóng), hạ công suất AP, bỏ SSID thừa (mỗi SSID thêm beacon chiếm airtime). Meraki khuyên không quá 3 SSID trên mỗi AP, chỉ lên tới 5 khi thật cần.
 - RRM (Cisco) và ARM/AirMatch (Aruba) tự chọn kênh và công suất. Vẫn nên kiểm tra kết quả, đừng tin mù.
 - Trên Aruba AOS 8: **ARM** chạy ở controller standalone, từng AP tự quyết kênh và công suất. **AirMatch** chỉ có khi dùng Mobility Conductor: Conductor tính cho toàn mạng rồi áp mỗi ngày một lần, mặc định 5 giờ sáng. Hai cơ chế không dùng cùng lúc.
 
@@ -56,7 +58,7 @@ Nguồn: [Cisco: Site Survey Guidelines for WLAN Deployment](https://www.cisco.c
 - Một số client cũ không nhận được beacon có 802.11r. Nếu thấy một nhóm máy không kết nối được sau khi bật FT, thử tắt 11r hoặc dùng chế độ mixed (Cisco hiện khuyên mixed thay cho adaptive).
 - Client là bên **quyết định** roam. AP chỉ gợi ý. Client "sticky" bám AP xa là lỗi phổ biến.
 
-Nguồn về 11r: [Cisco: Catalyst 9800 Best Practices](https://www.cisco.com/c/en/us/td/docs/wireless/controller/9800/technical-reference/c9800-best-practices.html)
+Nguồn: [Cisco: 802.11r/k/v trên 9800](https://www.cisco.com/c/en/us/support/docs/wireless/catalyst-9800-series-wireless-controllers/221671-understand-802-11r-11k-11v-fast-roams-on.html), [Cisco: Catalyst 9800 Best Practices](https://www.cisco.com/c/en/us/td/docs/wireless/controller/9800/technical-reference/c9800-best-practices.html)
 
 [[hinh:wifi-roaming]]
 
@@ -78,7 +80,7 @@ Nguồn: [Cisco WPA3 Deployment Guide](https://www.cisco.com/c/en/us/products/co
 3. **Pre-install/AP-on-a-stick survey** ở những chỗ khó (kho, hành lang kim loại) để đo thật.
 4. Lắp, rồi **post-install survey**: kiểm tra RSSI, SNR, overlap, roaming bằng thiết bị thật của người dùng.
 - Tính dung lượng, không chỉ vùng phủ: một AP phủ kín phòng họp vẫn nghẽn nếu 50 người cùng gọi video.
-- Vật liệu: bê tông, thang máy, kính low-E suy hao mạnh. Hãy đo, đừng đoán.
+- Vật liệu: bê tông, thang máy, kính low-E suy hao mạnh. Cisco ghi mức điển hình: tường thạch cao 3 dB, gạch 10 dB, bê tông 12 dB ([RF Reference Guide](https://www.cisco.com/c/en/us/td/docs/wireless/controller/9800/technical-reference/wireless-rf-reference-guide.html)). Thực tế lệch nhiều, hãy đo.
 
 ## Lỗi hay gặp và cách chẩn đoán
 
@@ -88,7 +90,7 @@ Nguồn: [Cisco WPA3 Deployment Guide](https://www.cisco.com/c/en/us/products/co
 - **Không có IP**: lỗi DHCP hoặc VLAN trên uplink AP, không phải radio.
 - **Nhiều máy cùng rớt giờ cố định**: radar DFS, hoặc thiết bị nhiễu (lò vi sóng, camera).
 - Công cụ: lệnh `show` trên controller theo client MAC, Wi-Fi analyzer trên laptop, capture 802.11 (monitor mode).
-- Đọc log của client (Windows: `netsh wlan show wlanreport`) để thấy lý do rớt.
+- Đọc log của client (Windows: `netsh wlan show wlanreport`) để thấy lý do rớt ([Microsoft: wireless network report](https://learn.microsoft.com/en-us/troubleshoot/windows-client/networking/wireless-network-connectivity-issues-troubleshooting)).
 
 # Quiz
 

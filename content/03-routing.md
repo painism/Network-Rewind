@@ -17,6 +17,8 @@ Hệ quả: route OSPF `/24` thắng static `/16`, dù static có AD thấp hơn
 
 [[hinh:route-longest-match]]
 
+Nguồn: [Cisco: Route Selection](https://www.cisco.com/c/en/us/support/docs/ip/enhanced-interior-gateway-routing-protocol-eigrp/8651-21.html), [RFC 1812: longest match](https://www.rfc-editor.org/rfc/rfc1812.html)
+
 ## AD mặc định: Cisco và FortiGate
 
 | Nguồn route | Cisco IOS | FortiOS |
@@ -47,6 +49,8 @@ ip route 0.0.0.0 0.0.0.0 198.51.100.1 250
 Bẫy: next-hop chết nhưng interface vẫn up thì route không bị gỡ. Cần IP SLA với track (Cisco) hoặc `config system link-monitor` (FortiGate).
 
 [[hinh:route-floating]]
+
+Nguồn: [Cisco: IP SLA Tracking cho static route](https://www.cisco.com/assets/sol/sb/Switches_Emulators_v2_3_5_xx/help/350_550/tesla_350_550_olh/ts_sla_19_3.html), [FortiOS: config system link-monitor](https://docs.fortinet.com/document/fortigate/7.0.2/cli-reference/122620/config-system-link-monitor)
 
 ## FortiGate có thêm priority
 

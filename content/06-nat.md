@@ -17,6 +17,8 @@ labs: nat
 
 [[hinh:nat-pat]]
 
+Nguồn: [RFC 2663: thuật ngữ NAT](https://www.rfc-editor.org/rfc/rfc2663.html), [RFC 3022: NAT truyền thống](https://www.rfc-editor.org/rfc/rfc3022.html)
+
 ## Cisco: bốn tên gọi
 
 - **Inside local**: IP thật của máy trong (10.0.1.20).
@@ -33,6 +35,8 @@ access-list 1 permit 10.0.1.0 0.0.0.255
 ip nat inside source list 1 interface Gi0/1 overload
 show ip nat translations
 ```
+
+Nguồn: [Cisco: Configure NAT](https://www.cisco.com/c/en/us/support/docs/ip/network-address-translation-nat/13772-12.html)
 
 ## FortiGate: hai chỗ khác nhau
 
@@ -61,6 +65,8 @@ Nguồn: [Fortinet: VIP đổi port thì policy khớp port sau khi NAT](https:/
 User trong LAN truy cập server nội bộ bằng IP public. Nếu client và server cùng subnet mà chỉ DNAT, server trả lời thẳng cho client bằng IP private, client không nhận ra và bỏ gói. Cần SNAT thêm, hoặc dùng split DNS cho gọn. FortiGate có tự SNAT trong trường hợp này hay không thì tài liệu Fortinet ghi khác nhau, nên thử trên đúng phiên bản đang dùng.
 
 [[hinh:nat-hairpin]]
+
+Nguồn: [RFC 4787: mục 6, hairpinning](https://www.rfc-editor.org/rfc/rfc4787.html)
 
 # Quiz
 

@@ -35,8 +35,10 @@ Câu trả lời đã khoanh được vùng:
 
 Hai kết quả khác nhau hẳn khi mở một port:
 
-- **Timeout** (chờ lâu rồi lỗi): gói bị bỏ im lặng. Nghĩ tới firewall, route, chiều về.
-- **Connection refused** (lỗi ngay): có ai đó trả RST. Thường là server sống nhưng dịch vụ không nghe port đó.
+- **Timeout** (chờ lâu rồi lỗi, đo trên Windows 11 là khoảng 21 giây): gói bị bỏ im lặng. Nghĩ tới firewall, route, chiều về.
+- **Connection refused** (lỗi sớm hơn hẳn): có ai đó trả RST. Thường là server sống nhưng dịch vụ không nghe port đó. Đo trên Windows 11 thì mất khoảng 2 giây mới báo, nên hãy đọc **nội dung lỗi**, đừng chỉ đếm giây.
+
+Hai số trên đo trên một máy bằng Python, chương trình khác có thể tự đặt thời gian chờ ngắn hơn. Nguồn: [RFC 9293: TCP, mục 3.5.2 về RST](https://www.rfc-editor.org/rfc/rfc9293.html)
 
 | Muốn biết | Windows | Linux |
 |---|---|---|
@@ -60,7 +62,7 @@ diagnose sniffer packet any 'host 10.0.20.7 and port 443' 4
 diagnose debug flow               (xem bài FortiGate)
 ```
 
-> `traceroute` có dấu `*` chưa chắc là hỏng. Nhiều router được đặt để không trả lời. Chỉ đáng lo khi **từ một chặng trở đi** tất cả đều là `*` và đích cũng không tới.
+> `traceroute` có dấu `*` chưa chắc là hỏng. Nhiều router được đặt để không trả lời. Chỉ đáng lo khi **từ một chặng trở đi** tất cả đều là `*` và đích cũng không tới ([Microsoft: tracert](https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/tracert)).
 
 ## Đọc một kết nối TCP
 
@@ -75,7 +77,9 @@ Bắt gói rồi nhìn theo thứ tự này, phần lớn sự cố lộ ra ngay
 | **Zero window** từ một bên | Ứng dụng bên đó đọc không kịp. Không phải lỗi mạng |
 | Bắt tay nhanh, gửi request rồi chờ lâu mới có dữ liệu | Server xử lý chậm. Không phải lỗi mạng |
 
-Bộ lọc Wireshark hay dùng:
+Nguồn: [RFC 9293: RST và zero window](https://www.rfc-editor.org/rfc/rfc9293.html), [Cisco: lỗi port, duplex lệch](https://www.cisco.com/c/en/us/support/docs/switches/catalyst-6500-series-switches/12027-53.html)
+
+Bộ lọc Wireshark hay dùng ([bảng field TCP](https://www.wireshark.org/docs/dfref/t/tcp.html)):
 
 ```
 ip.addr == 10.0.20.7 && tcp.port == 443
@@ -98,7 +102,7 @@ Hai lưu ý khi bắt gói:
 curl.exe -s -o NUL -w "dns %{time_namelookup}  tcp %{time_connect}  tls %{time_appconnect}  first %{time_starttransfer}  total %{time_total}\n" https://web.example/
 ```
 
-Các số **cộng dồn từ lúc bắt đầu**, nên phải lấy hiệu. Trên Linux đổi `NUL` thành `/dev/null`.
+Các số **cộng dồn từ lúc bắt đầu** ([curl: --write-out](https://curl.se/docs/manpage.html#-w)), nên phải lấy hiệu. Trên Linux đổi `NUL` thành `/dev/null`.
 
 | Đoạn | Cách tính | Dài nghĩa là |
 |---|---|---|
@@ -129,7 +133,7 @@ MSS = MTU - 40                   (IPv4 20 + TCP 20, IPv6 thì trừ 60)
 
 Sửa theo thứ tự ưu tiên: cho **ICMP type 3 code 4** đi qua, rồi mới tới **MSS clamping** trên thiết bị VPN. Đừng xoá cờ DF nếu còn cách khác.
 
-Nguồn: [Cisco: MTU, MSS và PMTUD với GRE và IPsec](https://www.cisco.com/c/en/us/support/docs/ip/generic-routing-encapsulation-gre/25885-pmtud-ipfrag.html)
+Nguồn: [Microsoft: ping](https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/ping), [RFC 1191: Path MTU Discovery](https://www.rfc-editor.org/rfc/rfc1191.html), [Cisco: MTU, MSS và PMTUD với GRE và IPsec](https://www.cisco.com/c/en/us/support/docs/ip/generic-routing-encapsulation-gre/25885-pmtud-ipfrag.html)
 
 ## Sửa và đóng sự cố
 
@@ -148,7 +152,7 @@ Nguồn: [Cisco: MTU, MSS và PMTUD với GRE và IPsec](https://www.cisco.com/c
 - [ ] Firewall đang bỏ gói im lặng
 - [ ] Sai default gateway trên máy người dùng
 - [ ] DNS trả sai IP nên không có ai trả lời
-> Lỗi ngay nghĩa là có RST trả về. Bị bỏ im lặng thì phải là timeout.
+> "Refused" nghĩa là có RST trả về. Bị bỏ im lặng thì phải là timeout.
 
 ### Kết quả curl: dns 0.003, tcp 0.015, tls 0.040, first 4.100, total 4.150. Chậm ở đâu?
 - [x] Server xử lý request

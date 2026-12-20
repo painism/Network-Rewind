@@ -13,6 +13,8 @@ Router trong cùng area trao đổi LSA để có chung LSDB, rồi mỗi con t�
 
 Reference mặc định 100 Mbps trên Cisco IOS nên link 100M, 1G, 10G đều ra cost 1. Cần chỉnh `auto-cost reference-bandwidth` giống nhau trên mọi router.
 
+Nguồn: [RFC 2328: OSPF](https://www.rfc-editor.org/rfc/rfc2328.html), [Cisco: OSPF FAQ](https://www.cisco.com/c/en/us/support/docs/ip/open-shortest-path-first-ospf/9237-9.html)
+
 ## Neighbor không lên Full: dò theo danh sách
 
 Bắt buộc khớp: **area, hello/dead timer, subnet và mask (link point-to-point thì không xét mask), authentication, cờ stub**. Router ID phải **khác** nhau.
@@ -23,6 +25,8 @@ Bắt buộc khớp: **area, hello/dead timer, subnet và mask (link point-to-po
 - **2-WAY** giữa hai DROTHER: bình thường, không phải lỗi.
 
 Mạng broadcast mặc định hello 10 giây, dead 40 giây. DR bầu theo priority cao nhất rồi router ID cao nhất, và không bị chiếm lại khi có router mạnh hơn vào sau.
+
+Nguồn: [RFC 2328: mục 10.5 và 10.6, gói Hello và DBD](https://www.rfc-editor.org/rfc/rfc2328.html), [Cisco: neighbor kẹt EXSTART](https://www.cisco.com/c/en/us/support/docs/ip/open-shortest-path-first-ospf/13684-12.html)
 
 ## Area và loại LSA
 
@@ -35,6 +39,8 @@ Mọi area phải nối về area 0, trực tiếp hoặc qua virtual link. ABR 
 Thứ tự ưu tiên: intra-area, inter-area, E1, E2. Thứ tự này xét **trước** cost.
 
 [[hinh:ospf-area]]
+
+Nguồn: [RFC 2328: mục 3 và 16.4](https://www.rfc-editor.org/rfc/rfc2328.html), [RFC 3101: NSSA](https://www.rfc-editor.org/rfc/rfc3101.html)
 
 ## BGP: chính sách trước, tốc độ sau
 
@@ -58,6 +64,8 @@ Cách dùng:
 - Muốn lái traffic **đi vào**: AS path prepend, MED hoặc community, nhưng bên kia vẫn có quyền quyết định.
 - iBGP không quảng bá lại route học từ iBGP, nên cần full mesh hoặc route reflector.
 - Kẹt **Active**: không dựng được TCP. Kiểm tra route tới peer, port 179, đúng neighbor IP và AS.
+
+Nguồn: [RFC 4271: BGP-4](https://www.rfc-editor.org/rfc/rfc4271.html), [RFC 4456: route reflector](https://www.rfc-editor.org/rfc/rfc4456.html), [Cisco: BGP Best Path](https://www.cisco.com/c/en/us/support/docs/ip/border-gateway-protocol-bgp/13753-25.html)
 
 ```
 ! Cisco

@@ -16,6 +16,8 @@ Trước khi gửi, máy so IP đích với mask của chính nó.
 
 Qua mỗi router, MAC nguồn và đích được ghi lại, còn IP giữ nguyên (trừ khi có NAT).
 
+Nguồn: [RFC 826: ARP](https://www.rfc-editor.org/rfc/rfc826.html), [RFC 1122: chọn gateway](https://www.rfc-editor.org/rfc/rfc1122.html), [RFC 1812: router chuyển gói](https://www.rfc-editor.org/rfc/rfc1812.html), [Cisco: Proxy ARP](https://www.cisco.com/c/en/us/support/docs/ip/dynamic-address-allocation-resolution/13718-5.html)
+
 ## VLAN là một broadcast domain
 
 ARP là broadcast nên không ra khỏi VLAN. Muốn đi từ VLAN này sang VLAN khác phải có thiết bị Layer 3: router-on-a-stick, SVI trên switch L3, hoặc subinterface trên FortiGate.
@@ -39,9 +41,13 @@ interface Gi0/1
 
 Quên chữ `add` là ghi đè cả danh sách, rớt toàn bộ VLAN cũ. Đây là lỗi kinh điển.
 
+Nguồn: [Cisco: Access và Trunk Interfaces](https://www.cisco.com/c/en/us/td/docs/switches/datacenter/sw/5_x/nx-os/interfaces/configuration/guide/if_cli/if_access_trunk.html), [Cisco Community: lệch native VLAN](https://community.cisco.com/t5/switching/how-can-a-native-vlan-mismatch-cause-a-l2-loop/td-p/5255656)
+
 ## STP chặn loop
 
-Hai switch nối bằng hai dây sẽ tạo loop, broadcast nhân lên vô hạn. STP bầu root bridge (bridge ID thấp nhất) rồi chặn bớt port. Nên chủ động đặt priority cho switch core để nó làm root, và bật BPDU Guard ở port nối máy người dùng.
+Hai switch nối bằng hai dây mà không có STP hay EtherChannel sẽ tạo loop. Frame Ethernet không có TTL nên broadcast chạy vòng mãi. STP bầu root bridge (bridge ID thấp nhất) rồi chặn bớt port. Nên chủ động đặt priority cho switch core để nó làm root, và bật BPDU Guard ở port nối máy người dùng: có ai cắm thêm switch vào, port nhận BPDU là chuyển sang err-disabled.
+
+Nguồn: [Cisco: Configuring STP](https://www.cisco.com/c/en/us/td/docs/switches/lan/catalyst6500/ios/15-5SY/config_guide/sup2T/15_4_sy_swcg_2T/spanning_tree.html), [Cisco: RSTP](https://www.cisco.com/c/en/us/support/docs/lan-switching/spanning-tree-protocol/24062-146.html), [Cisco: PortFast và BPDU Guard](https://www.cisco.com/c/en/us/support/docs/lan-switching/spanning-tree-protocol/10586-65.html), [RFC 5556: hạn chế của spanning tree](https://www.rfc-editor.org/rfc/rfc5556.html)
 
 [[hinh:switch-stp]]
 

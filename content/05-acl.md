@@ -15,6 +15,8 @@ labs: acl
 
 Vì vậy: dòng cụ thể đặt trên, dòng tổng quát đặt dưới.
 
+Nguồn: [Cisco: IP Access List Overview](https://www.cisco.com/c/en/us/td/docs/ios-xml/ios/sec_data_acl/configuration/15-mt/sec-data-acl-15-mt-book/sec-access-list-ov.html)
+
 ## Standard và extended
 
 | Loại | Số | Lọc theo | Đặt ở |
@@ -23,6 +25,8 @@ Vì vậy: dòng cụ thể đặt trên, dòng tổng quát đặt dưới.
 | Extended | 100–199, 2000–2699 | Source, đích, protocol, port | Gần nguồn |
 
 Standard đặt gần nguồn sẽ chặn luôn mọi đích khác, vì nó không nhìn destination.
+
+Nguồn: [Cisco: IP Access List Overview](https://www.cisco.com/c/en/us/td/docs/ios-xml/ios/sec_data_acl/configuration/15-mt/sec-data-acl-15-mt-book/sec-access-list-ov.html), [Cisco Community: vị trí đặt ACL](https://community.cisco.com/t5/networking-knowledge-base/cisco-access-control-lists-acl/ta-p/4182349)
 
 ## Viết và gắn
 
@@ -49,6 +53,8 @@ FortiGate là **stateful**: chỉ cần policy cho chiều khởi tạo, chiều
 
 [[hinh:acl-chieu-ve]]
 
+Nguồn: [Cisco: IPv4 ACLs, từ khoá established](https://www.cisco.com/c/en/us/td/docs/switches/lan/catalyst9300/software/release/17-16/configuration_guide/sec/b_1716_sec_9300_cg/configuring_ipv4_acls.html), [NIST SP 800-41](https://nvlpubs.nist.gov/nistpubs/legacy/sp/nistspecialpublication800-41r1.pdf)
+
 ACL còn dùng để **chọn** traffic cho NAT, PBR, VPN, route-map. Khi đó "deny" nghĩa là "không chọn", không phải "chặn gói".
 
 ## Sửa ACL trên máy đang chạy thật
@@ -56,6 +62,8 @@ ACL còn dùng để **chọn** traffic cho NAT, PBR, VPN, route-map. Khi đó "
 - Cho phép IP quản trị của mình trước tiên.
 - Trên IOS, gõ `reload in 10` trước khi gắn, ổn thì `reload cancel`. Đừng lưu cấu hình trước khi chắc chắn.
 - Dùng named ACL có sequence number để chèn dòng, không phải xoá làm lại.
+
+Nguồn: [Cisco: lệnh reload](https://www.cisco.com/E-Learning/bulk/public/tac/cim/cib/using_cisco_ios_software/cmdrefs/reload.htm)
 
 # Quiz
 

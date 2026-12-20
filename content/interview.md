@@ -187,7 +187,7 @@ Công ty yêu cầu RTO 4 giờ, RPO 15 phút cho hệ thống ERP. Hai site cá
 - Con số này do ai đưa ra, có tính chi phí chưa? Ngoài ERP, còn gì phải chạy cùng (AD, DNS)?
 
 ### Phương án mẫu
-- Warm site: máy chủ sẵn sàng, dữ liệu sao chép **bất đồng bộ**, trễ dưới 15 phút.
+- DR site có máy chủ, phần mềm và dữ liệu sẵn sàng, sao chép **bất đồng bộ**, trễ dưới 15 phút. NIST gọi kiểu này là hot site, nhiều hãng gọi là warm standby.
 - Dùng dải IP khác ở DR, chuyển người dùng bằng DNS có TTL ngắn. Không kéo Layer 2.
 - VPN chi nhánh có sẵn tunnel tới cả hai site.
 - AD và DNS chạy sẵn ở DR. Có thêm bản backup không sửa được.
@@ -210,13 +210,13 @@ Công ty có ASN và một dải /23, muốn chạy hai ISP. ISP1 nhanh, ISP2 r�
 - Quảng bá /23 qua cả hai ISP. Prepend AS path phía ISP2 để traffic vào ưu tiên ISP1.
 - Chiều ra: local preference cao cho ISP1.
 - Nhận default route cùng route nội bộ của từng ISP là đủ cho đa số công ty.
-- Lọc chiều ra: chỉ dải của mình. Lọc chiều vào: bỏ dải private, bỏ chính dải của mình. Đặt maximum-prefix. Tạo ROA cho RPKI.
+- Lọc chiều ra: chỉ dải của mình. Lọc chiều vào: bỏ dải private, bỏ chính dải của mình. Đặt maximum-prefix. Tạo ROA cho RPKI, đúng với những prefix thật sự quảng bá ([RFC 7454: bảo mật BGP](https://www.rfc-editor.org/rfc/rfc7454.html), [RFC 9319: ROA tối thiểu](https://www.rfc-editor.org/rfc/rfc9319.html)).
 
 ### Đánh đổi cần nói ra
 - Prepend chỉ là gợi ý. Khách hàng của chính ISP2 vẫn có thể đi vào bằng đường ISP2, vì local preference của họ được xét trước AS path.
 
 ### Câu hỏi xoáy
-- **Muốn chắc chắn hơn prepend thì làm gì?** Quảng bá hai /24 qua ISP1 và /23 qua cả hai. Longest match kéo traffic về ISP1, ISP1 hỏng thì còn /23.
+- **Muốn chắc chắn hơn prepend thì làm gì?** Quảng bá hai /24 qua ISP1 và /23 qua cả hai. Longest match kéo traffic về ISP1, ISP1 hỏng thì còn /23. Nhớ tạo ROA cho cả hai /24: chỉ có ROA cho /23 thì /24 bị coi là invalid ([RFC 6811](https://www.rfc-editor.org/rfc/rfc6811.html)), nhà mạng nào lọc theo RPKI sẽ bỏ.
 
 ## [doi-firewall] Thay firewall đang chạy
 

@@ -17,7 +17,11 @@ Người phỏng vấn thường cố ý ra đề thiếu thông tin. Hỏi lạ
 - **Bảo mật**: có khách, camera, máy sản xuất, dữ liệu thẻ, quy định phải tuân thủ không?
 - **Vận hành**: ai trực, trình độ tới đâu, ngân sách mua và ngân sách duy trì?
 
-**RTO** là thời gian tối đa được phép ngừng. **RPO** là lượng dữ liệu tối đa được phép mất, tính bằng thời gian.
+**RTO** là thời gian tối đa để đưa một hệ thống chạy lại trước khi thiệt hại vượt mức chấp nhận. Tổng thời gian nghiệp vụ chịu được gọi là **MTD**, và RTO phải ngắn hơn MTD. **RPO** là lượng dữ liệu tối đa được phép mất, tính bằng thời gian.
+
+Nguồn: [NIST SP 800-34](https://nvlpubs.nist.gov/nistpubs/legacy/sp/nistspecialpublication800-34r1.pdf)
+
+Trong hai bài thiết kế, câu nào có link là theo tài liệu. Bảng so sánh và lời khuyên không có link là kinh nghiệm thiết kế phổ biến, không phải luật: hãy dùng để lập luận, đừng đọc như con số chuẩn.
 
 ## Năm sơ đồ phải vẽ được
 
@@ -47,7 +51,7 @@ Cisco gợi ý cân nhắc tách riêng lớp core khi có từ ba cụm distrib
 
 - **WAN switch** là thứ hay bị quên: ISP thường chỉ giao một dây, trong khi cả hai firewall HA đều cần nối vào. Mỗi ISP nên có WAN switch riêng.
 - Hai core chạy như một (stack hoặc MLAG) thì access gộp hai uplink bằng LACP, không bị STP chặn bớt một đường.
-- Không gộp được thì dùng VRRP/HSRP. Nhớ đặt **STP root trùng với VRRP active** cho từng VLAN, nếu không traffic đi vòng qua link giữa hai core.
+- Không gộp được thì dùng VRRP/HSRP. Nhớ đặt **STP root trùng với VRRP active** cho từng VLAN, nếu không traffic đi vòng qua link giữa hai core ([Cisco: Campus Network for High Availability](https://www.cisco.com/c/dam/en/us/td/docs/solutions/Enterprise/Campus/HA_campus_DG/hacampus-dg.pdf)).
 
 [[hinh:design-collapsed-core]]
 
@@ -70,6 +74,8 @@ Cách hay dùng là **lai**: VLAN người dùng tin cậy để ở core, VLAN 
 
 [[hinh:design-dmz]]
 
+Nguồn: [NIST SP 800-41](https://nvlpubs.nist.gov/nistpubs/legacy/sp/nistspecialpublication800-41r1.pdf) (server public đặt ở DMZ, traffic từ DMZ vào trong phải qua firewall)
+
 ## Quy hoạch IP để sau này không khóc
 
 - Mỗi site một khối liền nhau, ví dụ site 1 là `10.1.0.0/16`, site 2 là `10.2.0.0/16`. Nhờ đó mỗi site chỉ cần quảng bá một route.
@@ -81,8 +87,8 @@ Cách hay dùng là **lai**: VLAN người dùng tin cậy để ở core, VLAN 
 
 - **Port** = (máy + AP + camera + điện thoại riêng) × hệ số tăng trưởng.
 - **Oversubscription** = tổng băng thông port ÷ tổng uplink. Cisco nêu mức kinh nghiệm khoảng **20:1** ở access lên distribution và **4:1** ở distribution lên core. Đây là điểm khởi đầu, không phải luật ([Cisco: Campus Network for High Availability](https://www.cisco.com/c/dam/en/us/td/docs/solutions/Enterprise/Campus/HA_campus_DG/hacampus-dg.pdf)).
-- **PoE**: cộng công suất từng thiết bị rồi so với PoE budget của switch, đừng chỉ đếm port. Chuẩn 802.3af cấp 15,4 W mỗi port, 802.3at cấp 30 W.
-- **Firewall**: chọn theo throughput khi **bật security profile và SSL inspection**, không phải con số firewall throughput to nhất trên datasheet.
+- **PoE**: cộng công suất từng thiết bị rồi so với PoE budget của switch, đừng chỉ đếm port. Chuẩn 802.3af cấp 15,4 W mỗi port, 802.3at cấp 30 W ([Cisco: Configuring PoE](https://www.cisco.com/c/en/us/td/docs/switches/lan/catalyst9200/software/release/17-16/configuration_guide/int_hw/b_1716_int_and_hw_9200_cg/configuring_poe.html)).
+- **Firewall**: chọn theo throughput khi **bật security profile và SSL inspection**, không phải con số firewall throughput to nhất trên datasheet. Ví dụ FortiGate 600E: firewall 36 Gbps, threat protection 7 Gbps ([datasheet](https://www.fortinet.com/content/dam/fortinet/assets/data-sheets/FortiGate_600E.pdf)).
 
 ## Data center: spine-leaf
 
@@ -92,6 +98,8 @@ Cách hay dùng là **lai**: VLAN người dùng tin cậy để ở core, VLAN 
 - VXLAN thêm 50 byte, nên MTU của underlay phải lớn hơn MTU của host ít nhất 50 byte. Cisco khuyên đặt 9216 trên toàn fabric ([Cisco: VXLAN BGP EVPN Design Guide](https://www.cisco.com/c/en/us/td/docs/dcn/whitepapers/cisco-vxlan-bgp-evpn-design-and-implementation-guide.html)).
 
 [[hinh:design-spine-leaf]]
+
+Nguồn: [RFC 7938: Clos và ECMP trong data center](https://www.rfc-editor.org/rfc/rfc7938.html), [RFC 7348: VXLAN](https://www.rfc-editor.org/rfc/rfc7348.html), [RFC 7432: BGP EVPN](https://www.rfc-editor.org/rfc/rfc7432.html)
 
 # Quiz
 

@@ -145,7 +145,7 @@ const FIGURES = {
     ] },
     { t: 'Link đứt, port mở', steps: [
       { t: 'Dây B-A bị rút, B mất đường lên root. Link B-C vẫn còn, nhưng C đang chặn đầu của nó.', sub: { swc: 'một port block' }, off: ['ab', 'bc'], label: { bc: 'block' }, hot: ['swb'] },
-      { t: 'STP tính lại. C thấy mình là đường duy nhất cho B lên root, nên mở port. STP cổ điển mất khoảng 30 đến 50 giây, RSTP chỉ vài giây. Trong lúc đó B mất mạng.', off: ['ab'], label: { bc: 'mở' }, hot: ['swc'] },
+      { t: 'STP tính lại. C thấy mình là đường duy nhất cho B lên root, nên mở port. STP cổ điển mất khoảng 30 đến 50 giây, RSTP cấu hình đúng thì thường dưới 1 giây. Trong lúc đó B mất mạng.', off: ['ab'], label: { bc: 'mở' }, hot: ['swc'] },
       { t: 'Xong: traffic của PC đi B, C rồi A. Dài hơn một chặng nhưng mạng vẫn thông.', off: ['ab'], label: { bc: 'mở' }, flows: [{ path: 'pc swb bc:swc ac:swa', t: 'dữ liệu', kind: 'ok' }] },
     ] },
   ],
@@ -1104,7 +1104,7 @@ const FIGURES = {
       { t: 'Bắt gói ở firewall, hai phía. Thấy SYN vào mà không thấy ra: lỗi ở chính firewall. Thấy ra mà không có trả lời: lỗi ở phía sau nó.', hot: ['fw'], flows: [{ path: 'pc sw fw', t: 'SYN', kind: 'probe' }] },
     ] },
     { t: 'Bị từ chối ngay', steps: [
-      { t: 'Mở port 443 thì báo lỗi <b>ngay lập tức</b>. Server trả RST: đường đi hai chiều đều thông, nhưng không có dịch vụ nào nghe port đó.', flows: [{ path: 'srv fw sw pc', t: 'RST', kind: 'bad' }], hot: ['srv'] },
+      { t: 'Mở port 443 thì báo <b>connection refused</b>. Server trả RST: đường đi hai chiều đều thông, nhưng không có dịch vụ nào nghe port đó.', flows: [{ path: 'srv fw sw pc', t: 'RST', kind: 'bad' }], hot: ['srv'] },
       { t: 'Chuyển cho đội server kèm bằng chứng. Nhớ ngoại lệ: firewall cũng có thể được đặt để trả RST thay server, nên vẫn cần xem log policy.', hot: ['srv', 'fw'] },
     ] },
     { t: 'DNS hỏng', steps: [

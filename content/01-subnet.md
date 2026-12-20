@@ -15,6 +15,8 @@ labs: subnet
 - /31 dùng cho link point-to-point: cả 2 địa chỉ đều dùng được (RFC 3021).
 - /32 là đúng một host, hay gặp ở loopback và host route.
 
+Nguồn: [RFC 4632: CIDR](https://www.rfc-editor.org/rfc/rfc4632.html), [RFC 1122: địa chỉ broadcast](https://www.rfc-editor.org/rfc/rfc1122.html), [RFC 3021: prefix /31](https://www.rfc-editor.org/rfc/rfc3021.html)
+
 ## Tính nhanh bằng block size
 
 Lấy octet mà mask bị cắt giữa chừng: **block = 256 − giá trị mask**. Network luôn là bội số của block.
@@ -29,6 +31,8 @@ Wildcard là mask đảo ngược: bit **0 = phải khớp**, bit **1 = bỏ qua
 
 ACL và lệnh `network` của OSPF trên Cisco IOS dùng wildcard. FortiGate dùng mask thường hoặc prefix.
 
+Nguồn: [Cisco: Configure IP Access Lists](https://www.cisco.com/c/en/us/support/docs/security/ios-firewall/23602-confaccesslists.html), [Cisco: OSPF Configuration Guide](https://www.cisco.com/c/en/us/td/docs/switches/lan/c9000/lyr3-fwd/ospf/ospf-configuration-guide/ospf.html)
+
 ## Địa chỉ private
 
 - `10.0.0.0/8`
@@ -36,6 +40,8 @@ ACL và lệnh `network` của OSPF trên Cisco IOS dùng wildcard. FortiGate d�
 - `192.168.0.0/16`
 
 Thêm hai dải hay gặp khi xử lý sự cố: `169.254.0.0/16` (máy không xin được DHCP) và `100.64.0.0/10` (CGNAT của nhà mạng).
+
+Nguồn: [RFC 1918: dải private](https://www.rfc-editor.org/rfc/rfc1918.html), [RFC 3927: link-local](https://www.rfc-editor.org/rfc/rfc3927.html), [RFC 6598: dải cho CGN](https://www.rfc-editor.org/rfc/rfc6598.html)
 
 # Quiz
 

@@ -27,6 +27,8 @@ Trên sơ đồ có hai đường, ngoài đời hỏng cùng lúc:
 - NAT theo IP của từng ISP nên khi đổi đường, session đang chạy sẽ đứt. Đây là chuyện bình thường, nên nói trước với khách hàng.
 - Chạy BGP với hai ISP phải **lọc route quảng bá ra**, chỉ cho dải của mình. Thiếu bộ lọc, công ty bạn có thể thành đường trung chuyển giữa hai ISP.
 
+Nguồn: [RFC 7454: vận hành và bảo mật BGP, gồm mốc /24](https://www.rfc-editor.org/rfc/rfc7454.html)
+
 ## Asymmetric routing
 
 Gói đi qua firewall A, gói về qua firewall B. Firewall B không có session nên bỏ gói.
@@ -68,22 +70,29 @@ Thường xuất phát từ yêu cầu di chuyển máy ảo mà giữ nguyên I
 - Hỏi lại trước: ứng dụng có thật sự cần Layer 2 không? Đổi DNS hoặc load balancer thường là đủ.
 - Nếu bắt buộc: dùng VXLAN EVPN thay vì kéo trunk thẳng, giới hạn broadcast, và có site thứ ba làm trọng tài cho cluster.
 
+Nguồn: [Cisco: VXLAN EVPN Multi-Site](https://www.cisco.com/c/en/us/products/collateral/switches/nexus-9000-series-switches/white-paper-c11-739942.html) (phần lan sự cố. Phần split-brain và trọng tài là kinh nghiệm chung, chưa có link)
+
 ## DR site
 
 | Kiểu | Thời gian khôi phục | Chi phí |
 |---|---|---|
-| Cold: có chỗ, chưa có hệ thống | Ngày tới tuần | Thấp |
-| Warm: có hệ thống, dữ liệu sao chép định kỳ | Giờ | Vừa |
-| Hot: chạy song song | Phút hoặc ít hơn | Cao |
+| Cold: có phòng, điện, đường truyền, chưa có máy | Vài ngày tới vài tuần | Thấp |
+| Warm: có sẵn máy, **chưa nạp** phần mềm và dữ liệu | Vài giờ tới vài ngày | Vừa |
+| Hot: đủ máy, phần mềm và dữ liệu mới nhất | Nhanh, tuỳ cách chuyển người dùng sang | Cao |
+| Mirrored: bản sao y hệt, đồng bộ theo thời gian thực | Gần như không ngừng | Cao nhất |
+
+Đây là cách gọi của NIST. Nhiều hãng gọi "warm" rộng hơn, gồm cả site đã nhận dữ liệu sao chép. Khi trao đổi nên nói rõ site đó **có sẵn gì**, đừng chỉ nói tên.
+
+Nguồn: [NIST SP 800-34](https://nvlpubs.nist.gov/nistpubs/legacy/sp/nistspecialpublication800-34r1.pdf)
 
 [[hinh:dr-site]]
 
 - Sao chép đồng bộ cho RPO gần 0 nhưng ứng dụng phải chờ độ trễ của đường truyền, nên hai site không được quá xa nhau.
-- Backup phải có bản **offline hoặc không sửa được**. Sao chép sang DR không chống được ransomware, vì dữ liệu bị mã hoá cũng được sao chép theo.
+- Backup phải có bản **offline hoặc không sửa được**. Sao chép sang DR không chống được ransomware, vì dữ liệu bị mã hoá cũng được sao chép theo ([CISA: StopRansomware Guide](https://www.cisa.gov/sites/default/files/2023-06/stopransomware_guide_508c_0.pdf)).
 
 ## Nhà máy và mạng OT
 
-- Ưu tiên của OT là **chạy liên tục và an toàn**, trái với IT thường đặt bảo mật dữ liệu lên đầu. Nhiều thiết bị không vá, không khởi động lại được.
+- Ưu tiên của OT là **an toàn cho người trước**, rồi tới chạy liên tục, toàn vẹn, cuối cùng mới là bảo mật dữ liệu. Nhiều thiết bị không khởi động lại tuỳ ý được, và bản vá phải thử kỹ trước ([NIST SP 800-82](https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-82r3.pdf)).
 - Tách IT và OT bằng **industrial DMZ**. IT không nói chuyện thẳng với PLC, mọi dữ liệu đi qua máy chủ trung gian trong DMZ ([Cisco: CPwE Industrial DMZ](https://www.cisco.com/c/en/us/td/docs/solutions/Verticals/CPwE/3-5-1/IDMZ/DIG/CPwE_IDMZ_2_CVD/CPwE_IDMZ_2_Chap1.html)).
 - Nhà cung cấp bảo trì từ xa: qua jump host, có MFA, có giờ giấc và ghi lại phiên.
 - Đưa IPS vào chế độ chỉ giám sát trước khi bật chặn.
@@ -97,7 +106,7 @@ Thường xuất phát từ yêu cầu di chuyển máy ảo mà giữ nguyên I
 5. Mỗi bước có bài kiểm tra đạt/không đạt, **mốc giờ phải quay lui** và cách quay lui đã thử.
 6. Theo dõi vài ngày rồi mới tháo đồ cũ.
 
-Bẫy hay gặp: thiết bị mới dùng lại IP gateway cũ nhưng máy trạm còn nhớ MAC cũ trong ARP. Cần gratuitous ARP hoặc xoá cache ARP.
+Bẫy hay gặp: thiết bị mới dùng lại IP gateway cũ nhưng máy trạm còn nhớ MAC cũ trong ARP. Cần gratuitous ARP hoặc xoá cache ARP ([RFC 5227: ARP Announcement](https://www.rfc-editor.org/rfc/rfc5227.html)).
 
 # Quiz
 
