@@ -297,6 +297,36 @@ const Net = {
     return { ok, steps, vlan: ok ? want : s.override ? '' : '99' };
   },
 
+  // ---------- AWS: EC2 trong VPC ra vào Internet ----------
+  // dir 'out': EC2 mở kết nối ra ngoài. 'in': khách ngoài vào web trên EC2. rt: 0.0.0.0/0 của subnet trỏ đi đâu.
+  vpc(s) {
+    const steps = [], out = s.dir === 'out';
+    const chk = (name, g, ok, good, bad) => (steps.push({ name, g, ok, t: ok ? good : bad }), ok);
+    const ok = out
+      ? chk('SG chiều ra', 'sg', s.sgo, 'Security Group cho EC2 mở kết nối ra 443.', 'Security Group không có rule outbound nào cho 443.') &&
+        chk('NACL chiều ra', 'nacl', s.no443, 'NACL cho port đích 443 đi ra.', 'NACL của subnet không cho port đích 443 đi ra.') &&
+        chk('Route table', 'rt', s.rt !== 'none', `0.0.0.0/0 trỏ tới ${s.rt === 'igw' ? 'Internet Gateway' : 'NAT Gateway'}.`, 'Bảng route của subnet chỉ có route local. Không có đường ra ngoài VPC.') &&
+        (s.rt === 'igw'
+          ? chk('Cửa ra Internet', 'ec2', s.pub, 'Internet Gateway đổi IP private của EC2 sang public IP gắn với nó.', 'Gói tới Internet Gateway, nhưng EC2 không có public IP nên không có gì để đổi sang. Gói bị bỏ.')
+          : chk('Cửa ra Internet', 'nat', s.natrt === 'igw', 'NAT Gateway nằm ở public subnet, đổi sang Elastic IP của nó rồi ra Internet Gateway.', 'NAT Gateway nằm trong subnet không có route tới Internet Gateway, nên chính nó cũng không ra được.')) &&
+        chk('NACL chiều về', 'nacl', s.niEph, 'NACL cho gói trả lời vào port 1024-65535.', 'Gói trả lời về tới subnet với port đích trong dải 1024-65535, NACL không có rule cho nên chặn. NACL không nhớ chiều đi.') &&
+        chk('SG chiều về', 'sg', true, 'Security Group nhớ kết nối nên cho gói trả lời vào, không cần rule.')
+      : chk('Public IP', 'ec2', s.pub, 'Khách gọi tới public IP, Internet Gateway đổi về IP private của EC2.', 'EC2 không có public IP, khách không có địa chỉ nào để gọi.') &&
+        chk('NACL chiều vào', 'nacl', s.ni443, 'NACL cho port đích 443 đi vào.', 'NACL của subnet không cho port đích 443 đi vào.') &&
+        chk('SG chiều vào', 'sg', s.sgi, 'Security Group cho 443 từ 0.0.0.0/0.', 'Security Group không có rule inbound cho 443. Không có rule nghĩa là chặn.') &&
+        chk('SG chiều về', 'sg', true, 'Security Group nhớ kết nối nên cho gói trả lời ra, không cần rule.') &&
+        chk('NACL chiều về', 'nacl', s.noEph, 'NACL cho gói trả lời ra port 1024-65535 của khách.', 'Server đã trả lời, nhưng NACL không cho gói đi ra port 1024-65535 của khách. Khách chỉ thấy timeout.') &&
+        chk('Route chiều về', 'rt', s.rt === 'igw', 'Gói trả lời ra đúng Internet Gateway.', s.rt === 'nat' ? 'Gói trả lời đi sang NAT Gateway, khác đường lúc vào. Kết nối hỏng.' : 'Subnet không có route 0.0.0.0/0 nên gói trả lời không có đường ra.');
+    return { ok, steps };
+  },
+
+  // ---------- MTU và MSS qua VPN ----------
+  // path: MTU nhỏ nhất trên đường. Hai máy đầu cuối dùng MTU 1500 và đặt DF. mss: 0 là không chỉnh.
+  mtu(s) {
+    const mss = +s.mss ? Math.min(1460, +s.mss) : 1460, pkt = mss + 40, ping = +s.size + 28, fit = pkt <= s.path;
+    return { mss, pkt, ping, pingOk: ping <= s.path, big: fit || s.icmp, how: fit ? 'fit' : s.icmp ? 'pmtud' : 'hole' };
+  },
+
   // ---------- FortiManager ----------
   // fgt: đang chạy trên FortiGate. rev: revision mới nhất FMG lưu. db: device database. pkg: policy package.
   // base: danh sách policy lúc package và firewall còn khớp nhau (lần import hay install gần nhất).

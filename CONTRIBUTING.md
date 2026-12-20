@@ -28,7 +28,7 @@ Mỗi câu cần đúng một đáp án `[x]`, ít nhất ba phương án, và m
 
 ## Thêm bài mới
 
-Tạo `content/20-ten-bai.md`:
+Tạo `content/24-ten-bai.md`:
 
 ```markdown
 ---
@@ -53,7 +53,7 @@ Nội dung.
 > Vì sao.
 ```
 
-`level`: 0 nền tảng, 1 cốt lõi, 2 nâng cao, 3 thiết kế, 4 wireless. `port`: tên ngắn dưới cổng trên trang chủ. `labs`: để trống nếu chưa có lab, nhiều lab thì cách nhau bằng dấu phẩy. Số đầu tên file quyết định thứ tự.
+`level`: 0 nền tảng, 1 cốt lõi, 2 nâng cao, 3 thiết kế, 4 wireless, 5 cloud. `port`: tên ngắn dưới cổng trên trang chủ. `labs`: để trống nếu chưa có lab, nhiều lab thì cách nhau bằng dấu phẩy. Số đầu tên file quyết định thứ tự.
 
 ## Thêm hình minh hoạ
 

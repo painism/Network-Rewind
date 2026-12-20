@@ -52,7 +52,7 @@ function moduleOf(file) {
   }));
   for (const k of ['id', 'level', 'port', 'title', 'summary']) if (!meta[k]) errors.push(`${file}: thiếu "${k}"`);
   if (!/^[a-z0-9-]+$/.test(meta.id || '')) errors.push(`${file}: id chỉ gồm chữ thường, số và dấu -`);
-  if (!['0', '1', '2', '3', '4'].includes(meta.level)) errors.push(`${file}: level phải từ 0 đến 4`);
+  if (!['0', '1', '2', '3', '4', '5'].includes(meta.level)) errors.push(`${file}: level phải từ 0 đến 5`);
   const labs = (meta.labs || '').split(',').map(s => s.trim()).filter(Boolean);
   for (const l of labs) if (!LABS.includes(l)) errors.push(`${file}: không có lab "${l}" trong labs.js`);
   const [lessons, quiz] = [split(m[2], '#')[0].body, split(m[2], '#').find(p => p.h === 'Quiz')];

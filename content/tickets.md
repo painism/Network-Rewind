@@ -547,3 +547,134 @@ radius server ISE1
 - [ ] Tăng thời gian timeout EAP của client
 
 > Rejects bằng 0 và Timeouts bằng số request cho thấy server không trả lời, không phải từ chối. Log server nói rõ IP nguồn 198.51.100.30 không có trong danh sách network device nên gói bị bỏ. Port, aaa-override và EAP timeout không giải thích được việc server im lặng.
+
+## [aws-nacl] Siết NACL xong web trên AWS chết
+
+Đội bảo mật vừa thay NACL mặc định của public subnet bằng NACL riêng. Từ đó khách ngoài mở web đều timeout. Security Group không đổi.
+
+### VPC Flow Logs trên card mạng của web
+```
+srcaddr        dstaddr        srcport  dstport  protocol  action
+203.0.113.50   10.0.1.10      51000    443      6         ACCEPT
+10.0.1.10      203.0.113.50   443      51000    6         REJECT
+```
+
+### Network ACL của subnet
+```
+Inbound                                Outbound
+100  TCP 443  0.0.0.0/0  ALLOW         100  TCP 443  0.0.0.0/0  ALLOW
+*    ALL      0.0.0.0/0  DENY          *    ALL      0.0.0.0/0  DENY
+```
+
+### Security Group của web
+```
+Inbound   TCP 443  0.0.0.0/0
+Outbound  ALL      0.0.0.0/0
+```
+
+- [x] Thêm rule outbound TCP 1024-65535 vào NACL
+- [ ] Thêm rule outbound TCP 1024-65535 vào Security Group
+- [ ] Gắn Elastic IP mới cho web
+- [ ] Thêm rule inbound TCP 1024-65535 vào Security Group
+
+> Chiều vào ACCEPT, chiều trả lời REJECT. Security Group nhớ kết nối nên không chặn gói trả lời, chỉ còn NACL. Gói trả lời có port đích 51000, không khớp rule outbound 443.
+
+## [aws-tgw-route-ve] VPN lên AWS up nhưng không ping được EC2
+
+Trụ sở (10.0.0.0/16) vừa nối VPN tới Transit Gateway. Hai tunnel và BGP đều up. Ping EC2 10.20.1.10 không có trả lời.
+
+### Route trên FortiGate
+```
+B   10.20.0.0/16 [20/0] via 169.254.10.1, aws-t1
+                        via 169.254.11.1, aws-t2
+```
+
+### Bắt gói trên EC2
+```
+10.0.1.20 > 10.20.1.10: ICMP echo request
+10.20.1.10 > 10.0.1.20: ICMP echo reply
+10.0.1.20 > 10.20.1.10: ICMP echo request
+10.20.1.10 > 10.0.1.20: ICMP echo reply
+```
+
+### Route table của Transit Gateway
+```
+10.0.0.0/16    vpn-attachment    propagated
+10.20.0.0/16   vpc-attachment    propagated
+```
+
+### Route table của subnet chứa EC2
+```
+10.20.0.0/16   local
+0.0.0.0/0      nat-0abc
+```
+
+- [x] Thêm route 10.0.0.0/16 trỏ tới Transit Gateway vào route table của subnet
+- [ ] Mở ICMP inbound trong Security Group của EC2
+- [ ] Thêm static route 10.20.0.0/16 trên FortiGate
+- [ ] Tắt một trong hai tunnel để tránh asymmetric routing
+
+> EC2 đã nhận request và đã trả lời, nên VPN, Security Group và chiều đi đều ổn. Nhưng subnet không có route riêng cho 10.0.0.0/16, gói trả lời theo 0.0.0.0/0 sang NAT Gateway. BGP chỉ đưa route tới Transit Gateway, không tự điền vào route table của VPC.
+
+## [aws-vpn-mtu] Ping được, web qua VPN cứ quay mãi
+
+Ứng dụng nội bộ vừa chuyển lên AWS. Từ trụ sở ping được server, mở port 443 được, nhưng trang chỉ hiện trắng rồi quay mãi.
+
+### Thử từ máy người dùng
+```
+ping 10.20.1.10                 Reply: time=34ms
+ping -f -l 1418 10.20.1.10      Reply: time=35ms
+ping -f -l 1419 10.20.1.10      Request timed out.
+```
+
+### Bắt gói trên server
+```
+10.0.1.20:51514 > 10.20.1.10:443  SYN      mss 1460
+10.20.1.10:443 > 10.0.1.20:51514  SYN-ACK  mss 1460
+10.0.1.20:51514 > 10.20.1.10:443  ACK
+10.20.1.10:443 > 10.0.1.20:51514  len 1460
+10.20.1.10:443 > 10.0.1.20:51514  len 1460  retransmission
+10.20.1.10:443 > 10.0.1.20:51514  len 1460  retransmission
+```
+
+### Trạng thái VPN
+```
+aws-t1  up   BGP Established
+aws-t2  up   BGP Established
+```
+
+- [x] Đặt MSS clamping 1406 trên thiết bị VPN ở trụ sở
+- [ ] Tăng MTU của máy người dùng lên 9000
+- [ ] Mở thêm port 80 trong Security Group
+- [ ] Nâng băng thông Internet của trụ sở
+
+> Gói lớn nhất qua được là 1418 + 28 = 1446 byte, nhưng server gửi 1460 byte data, tức gói 1500 byte, rồi phải gửi lại mãi. VPN của AWS không hỗ trợ Path MTU Discovery. Đặt MSS 1406 (1446 trừ 40) thì mọi gói TCP đều vừa.
+
+## [cham-do-server] "Mạng chậm" mỗi sáng thứ Hai
+
+Phòng kinh doanh báo phần mềm bán hàng chậm vào sáng thứ Hai. Họ đề nghị mua thêm băng thông.
+
+### Đo bằng curl từ máy người dùng
+```
+dns 0.004  tcp 0.011  tls 0.032  first 6.870  total 6.910
+```
+
+### Băng thông cổng uplink lúc đó
+```
+in  180 Mbps / 1 Gbps     out  95 Mbps / 1 Gbps
+CRC 0   output drops 0
+```
+
+### Capture tới server bán hàng
+```
+SYN -> SYN-ACK              7 ms
+gửi request -> byte đầu     6838 ms
+retransmission              0
+```
+
+- [x] Chuyển số đo cho đội ứng dụng để xem server và database
+- [ ] Nâng uplink lên 10 Gbps
+- [ ] Bật QoS ưu tiên phần mềm bán hàng
+- [ ] Đổi DNS của phòng kinh doanh
+
+> Mạng chỉ mất 7 ms cho một vòng, không mất gói, uplink dùng chưa tới 20%. Từ lúc gửi request tới byte đầu tiên mất gần 7 giây, đó là thời gian server xử lý. Mua thêm băng thông không giúp gì.

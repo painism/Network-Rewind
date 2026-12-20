@@ -2208,6 +2208,462 @@ const CONTENT = {
      "why": "Group nhiều server và cơ chế dead giúp authenticator chuyển server."
     }
    ]
+  },
+  {
+   "id": "aws",
+   "level": 5,
+   "port": "VPC",
+   "title": "AWS VPC: mạng trong cloud",
+   "summary": "VPC, subnet, route table, Internet Gateway và NAT Gateway, nhìn bằng mắt người đã biết routing.",
+   "labs": [],
+   "file": "20-aws-vpc.md",
+   "lessons": [
+    {
+     "h": "Những thứ đã biết, tên gọi mới",
+     "html": "<p>Cloud không đổi cách mạng hoạt động. Bạn vẫn có subnet, route và firewall, chỉ khác là không có dây và không có switch để cấu hình.</p>\n<table>\n<thead>\n<tr>\n<th>Ở on-prem</th>\n<th>Trên AWS</th>\n<th>Khác ở đâu</th>\n</tr>\n</thead>\n<tbody><tr>\n<td>Cả mạng của một site</td>\n<td><strong>VPC</strong></td>\n<td>Một dải IP riêng trong một Region</td>\n</tr>\n<tr>\n<td>VLAN và subnet</td>\n<td><strong>Subnet</strong></td>\n<td>Nằm gọn trong một Availability Zone (AZ), không kéo qua AZ khác</td>\n</tr>\n<tr>\n<td>Router</td>\n<td><strong>Route table</strong></td>\n<td>Không có con router để đăng nhập, chỉ có bảng route gắn vào subnet</td>\n</tr>\n<tr>\n<td>Đường ra Internet</td>\n<td><strong>Internet Gateway</strong></td>\n<td>Gắn vào VPC, AWS tự lo dự phòng</td>\n</tr>\n<tr>\n<td>Firewall trên máy</td>\n<td><strong>Security Group</strong></td>\n<td>Stateful, gắn vào card mạng</td>\n</tr>\n<tr>\n<td>ACL trên interface</td>\n<td><strong>Network ACL</strong></td>\n<td>Stateless, gắn vào subnet</td>\n</tr>\n<tr>\n<td>DHCP, DNS nội bộ</td>\n<td>Có sẵn trong VPC</td>\n<td>Máy tự nhận IP, DNS nằm ở địa chỉ gốc của VPC cộng 2</td>\n</tr>\n</tbody></table>\n<p>Hai điểm người quen mạng truyền thống hay vấp:</p>\n<ul>\n<li><strong>Không có broadcast.</strong> Những thứ dựa vào broadcast hay gratuitous ARP để chuyển IP (như cặp HA tự làm) không chạy nguyên xi trên VPC.</li>\n<li><strong>AZ là đơn vị hỏng.</strong> Dự phòng nghĩa là có mặt ở ít nhất hai AZ, tức là ít nhất hai subnet cho mỗi lớp.</li>\n</ul>\n"
+    },
+    {
+     "h": "Chia IP cho VPC",
+     "html": "<ul>\n<li>Dải IPv4 của VPC từ <strong>/16 tới /28</strong>, subnet cũng vậy. Nên dùng dải private RFC 1918.</li>\n<li>Mỗi subnet AWS giữ lại <strong>5 địa chỉ</strong>. Với <code>10.0.1.0/24</code>: <code>.0</code> là network, <code>.1</code> là router của VPC, <code>.2</code> dành cho DNS, <code>.3</code> để dành, <code>.255</code> là broadcast (dù VPC không hỗ trợ broadcast). Còn dùng được 251.</li>\n<li>Subnet /28 vì vậy chỉ còn 11 địa chỉ. Load balancer và một số dịch vụ khác cũng ăn IP trong subnet, nên đừng chia sát quá.</li>\n<li>Dải đã tạo <strong>không nới rộng hay thu hẹp được</strong>. Chỉ có thể gắn thêm dải phụ.</li>\n</ul>\n<blockquote>\n<p>Quan trọng nhất với hybrid: dải IP của VPC không được trùng với trụ sở, chi nhánh và các VPC khác. Trùng rồi thì chỉ còn cách NAT hoặc dựng lại. Xin dải từ người quản lý IP của công ty trước khi bấm Create VPC.</p>\n</blockquote>\n<p>Nguồn: <a href=\"https://docs.aws.amazon.com/vpc/latest/userguide/vpc-cidr-blocks.html\">AWS: VPC CIDR blocks</a>, <a href=\"https://docs.aws.amazon.com/vpc/latest/userguide/subnet-sizing.html\">AWS: Subnet CIDR blocks</a></p>\n"
+    },
+    {
+     "h": "Public hay private là do route table",
+     "html": "<p>Subnet không có công tắc &quot;public&quot;. Nó là public khi route table gắn với nó có dòng <code>0.0.0.0/0</code> trỏ tới Internet Gateway.</p>\n<pre><code>Route table của public subnet          Route table của private subnet\n10.0.0.0/16   local                    10.0.0.0/16   local\n0.0.0.0/0     igw-xxxx                 0.0.0.0/0     nat-xxxx\n</code></pre>\n<ul>\n<li>Dòng <strong>local</strong> luôn có sẵn, cho mọi subnet trong VPC nói chuyện với nhau.</li>\n<li>Mỗi subnet gắn với đúng một route table. Không gắn gì thì nó dùng <strong>main route table</strong>. Đây là chỗ hay nhầm: sửa một route table mà subnet không dùng tới.</li>\n<li>Chọn route theo <strong>longest prefix match</strong>, giống hệt router. Cùng prefix thì static thắng route học được (propagated).</li>\n</ul>\n<p>Để một EC2 ra Internet bằng IPv4 cần <strong>đủ ba thứ</strong>: Internet Gateway đã gắn vào VPC, route <code>0.0.0.0/0</code> tới nó, và public IP hoặc Elastic IP trên máy. Thiếu một là không ra được.</p>\n<div data-fig=\"aws-vpc\"></div>\n\n<p>Nguồn: <a href=\"https://docs.aws.amazon.com/vpc/latest/userguide/subnet-route-tables.html\">AWS: Subnet route tables</a>, <a href=\"https://docs.aws.amazon.com/vpc/latest/userguide/route-tables-priority.html\">AWS: Route priority</a>, <a href=\"https://docs.aws.amazon.com/vpc/latest/userguide/VPC_Internet_Gateway.html\">AWS: Internet gateways</a></p>\n"
+    },
+    {
+     "h": "NAT Gateway: cho ra, không cho vào",
+     "html": "<p>NAT Gateway làm PAT cho private subnet, giống policy có NAT trên FortiGate. Những điều cần nhớ:</p>\n<ul>\n<li>NAT Gateway public loại <strong>zonal</strong> phải nằm ở <strong>public subnet</strong> và có Elastic IP. Đặt nhầm vào private subnet thì chính nó cũng không ra được Internet.</li>\n<li>Loại zonal nằm trong một AZ. AWS khuyên mỗi AZ một cái, private subnet của AZ nào dùng cái của AZ đó.</li>\n<li>AWS có thêm loại <strong>regional</strong>, tự mở rộng theo AZ và không cần public subnet. Dùng loại nào cũng nên biết loại zonal, vì phần lớn hệ thống đang chạy dùng nó.</li>\n<li>Một public IP chịu được tối đa <strong>55.000 kết nối đồng thời tới cùng một đích</strong>. Nhiều máy cùng gọi một API thì có thể chạm trần này.</li>\n<li>Kết nối im lặng quá <strong>350 giây</strong> bị xoá. Máy gửi tiếp sẽ nhận RST. Ứng dụng giữ kết nối lâu cần bật TCP keepalive dưới 350 giây.</li>\n<li><strong>Không gắn được Security Group</strong> vào NAT Gateway.</li>\n<li>Tính phí theo giờ và theo từng GB xử lý. Xem giá trên trang VPC pricing của AWS, vì giá đổi theo Region.</li>\n</ul>\n<p>Nguồn: <a href=\"https://docs.aws.amazon.com/vpc/latest/userguide/nat-gateway-basics.html\">AWS: NAT gateway basics</a>, <a href=\"https://docs.aws.amazon.com/vpc/latest/userguide/nat-gateways-regional.html\">AWS: Regional NAT gateways</a>, <a href=\"https://docs.aws.amazon.com/vpc/latest/userguide/nat-gateway-troubleshooting.html\">AWS: Troubleshoot NAT gateways</a></p>\n"
+    },
+    {
+     "h": "VPC endpoint: tới dịch vụ AWS không qua Internet",
+     "html": "<p>Private subnet đọc file trên S3 mà đi qua NAT Gateway thì trả phí từng GB. Có đường khác:</p>\n<table>\n<thead>\n<tr>\n<th></th>\n<th>Gateway endpoint</th>\n<th>Interface endpoint</th>\n</tr>\n</thead>\n<tbody><tr>\n<td>Dịch vụ</td>\n<td>Chỉ S3 và DynamoDB</td>\n<td>Rất nhiều dịch vụ, gồm cả S3</td>\n</tr>\n<tr>\n<td>Cách hoạt động</td>\n<td>Thêm một route vào route table</td>\n<td>Một card mạng có IP private trong subnet</td>\n</tr>\n<tr>\n<td>Phí thêm</td>\n<td>Không</td>\n<td>Có</td>\n</tr>\n<tr>\n<td>Gọi được từ on-prem</td>\n<td>Không</td>\n<td>Có, qua VPN hoặc Direct Connect</td>\n</tr>\n</tbody></table>\n<p>Việc nên làm sớm: VPC nào có máy ở private subnet đọc ghi S3 nhiều thì thêm <strong>S3 gateway endpoint</strong>. Nó không tốn thêm phí mà bớt được phí NAT.</p>\n<p>Nguồn: <a href=\"https://docs.aws.amazon.com/vpc/latest/privatelink/gateway-endpoints.html\">AWS: Gateway endpoints</a>, <a href=\"https://docs.aws.amazon.com/vpc/latest/privatelink/vpc-endpoints-s3.html\">AWS: Endpoints cho S3</a></p>\n"
+    }
+   ],
+   "quiz": [
+    {
+     "id": "aws-1rh4v2o",
+     "q": "Điều gì làm một subnet trên AWS trở thành public subnet?",
+     "a": [
+      "Route table của nó có 0.0.0.0/0 trỏ tới Internet Gateway",
+      "Tên subnet có chữ public",
+      "Security Group cho phép 0.0.0.0/0",
+      "Nó nằm trong AZ đầu tiên của Region"
+     ],
+     "why": "Public hay private chỉ do route table quyết định. Security Group là chuyện lọc gói, không phải chuyện đường đi."
+    },
+    {
+     "id": "aws-1742ebo",
+     "q": "EC2 ở public subnet, route tới Internet Gateway đúng, Security Group mở hết chiều ra, nhưng không có public IP. Kết quả?",
+     "a": [
+      "Không ra được Internet, vì Internet Gateway không có public IP để đổi sang",
+      "Ra được, vì Internet Gateway tự cấp public IP dùng chung",
+      "Ra được, nhưng chậm hơn",
+      "Ra được nếu NACL cho phép"
+     ],
+     "why": "Internet Gateway chỉ đổi một-một giữa IP private và public IP đã gắn cho máy. Nó không làm PAT như NAT Gateway."
+    },
+    {
+     "id": "aws-vl69fz",
+     "q": "NAT Gateway loại zonal cho private subnet phải đặt ở đâu?",
+     "a": [
+      "Ở public subnet",
+      "Ở chính private subnet đó",
+      "Ngoài VPC",
+      "Ở subnet nào cũng được"
+     ],
+     "why": "Nó cần route tới Internet Gateway để tự ra được Internet."
+    },
+    {
+     "id": "aws-1h924v3",
+     "q": "Subnet /28 trên AWS còn bao nhiêu địa chỉ gán được cho máy?",
+     "a": [
+      "11",
+      "14",
+      "16",
+      "13"
+     ],
+     "why": "/28 có 16 địa chỉ, AWS giữ 5. Ở on-prem bạn chỉ trừ 2 nên dễ tính nhầm ra 14."
+    },
+    {
+     "id": "aws-12xz1ls",
+     "q": "Ứng dụng ở private subnet giữ kết nối tới API bên ngoài, cứ để yên khoảng 6 phút rồi gửi tiếp thì bị RST. Nguyên nhân hợp lý nhất?",
+     "a": [
+      "NAT Gateway xoá kết nối im lặng quá 350 giây",
+      "Security Group hết hạn rule",
+      "Internet Gateway giới hạn 5 phút mỗi kết nối",
+      "NACL chặn vì gói quá cũ"
+     ],
+     "why": "6 phút là 360 giây, vượt ngưỡng 350. Bật TCP keepalive ngắn hơn ngưỡng này."
+    },
+    {
+     "id": "aws-1dfzoz9",
+     "q": "Máy ở private subnet đọc ghi S3 rất nhiều và tiền NAT Gateway tăng cao. Nên làm gì trước?",
+     "a": [
+      "Thêm S3 gateway endpoint",
+      "Chuyển các máy sang public subnet",
+      "Thêm NAT Gateway thứ hai cùng AZ",
+      "Mở rộng CIDR của VPC"
+     ],
+     "why": "Gateway endpoint không tính phí thêm, và traffic S3 không còn đi qua NAT Gateway."
+    },
+    {
+     "id": "aws-6ycluh",
+     "q": "Tạo VPC 10.0.0.0/24 rồi mới thấy thiếu IP. Làm được gì?",
+     "a": [
+      "Gắn thêm một dải IPv4 phụ vào VPC",
+      "Sửa dải hiện có từ /24 thành /16",
+      "Đổi subnet mask trong hệ điều hành của EC2",
+      "Bật DHCP relay"
+     ],
+     "why": "Dải đã tạo không đổi kích thước được, chỉ thêm dải mới được."
+    }
+   ]
+  },
+  {
+   "id": "aws-sec",
+   "level": 5,
+   "port": "SG, NACL",
+   "title": "AWS: Security Group, NACL và cách soi lỗi",
+   "summary": "Hai lớp lọc gói của VPC, một cái nhớ kết nối và một cái không, cùng cách đọc Flow Logs để tìm chỗ chặn.",
+   "labs": [
+    "vpc"
+   ],
+   "file": "21-aws-security.md",
+   "lessons": [
+    {
+     "h": "Security Group và NACL",
+     "html": "<p>Nếu đã học bài ACL, bạn biết sẵn phần khó nhất: NACL giống ACL của Cisco (stateless), Security Group giống firewall (stateful).</p>\n<table>\n<thead>\n<tr>\n<th></th>\n<th>Security Group</th>\n<th>Network ACL</th>\n</tr>\n</thead>\n<tbody><tr>\n<td>Gắn vào</td>\n<td>Card mạng của máy</td>\n<td>Subnet</td>\n</tr>\n<tr>\n<td>Nhớ kết nối</td>\n<td>Có, chiều về tự qua</td>\n<td>Không, phải mở cả chiều về</td>\n</tr>\n<tr>\n<td>Loại rule</td>\n<td>Chỉ có allow</td>\n<td>Cả allow và deny</td>\n</tr>\n<tr>\n<td>Cách xét</td>\n<td>Gộp mọi rule lại, có một rule cho là qua</td>\n<td>Theo số thứ tự từ nhỏ tới lớn, dừng ở dòng đầu khớp</td>\n</tr>\n<tr>\n<td>Mặc định khi tạo mới</td>\n<td>Chặn hết vào, cho hết ra</td>\n<td>Chặn hết cả hai chiều (dòng <code>*</code> ở cuối)</td>\n</tr>\n</tbody></table>\n<p>Hai mặc định dễ nhầm:</p>\n<ul>\n<li><strong>NACL mặc định</strong> của VPC cho qua hết. <strong>NACL bạn tự tạo</strong> thì chặn hết cho tới khi thêm rule. Vì vậy thay NACL mặc định bằng NACL riêng là lúc hay gây sự cố.</li>\n<li><strong>Security Group mặc định</strong> cho các máy cùng nhóm nói chuyện với nhau, còn lại chặn chiều vào.</li>\n</ul>\n<p>Nguồn: <a href=\"https://docs.aws.amazon.com/vpc/latest/userguide/vpc-security-groups.html\">AWS: Security groups</a>, <a href=\"https://docs.aws.amazon.com/vpc/latest/userguide/nacl-basics.html\">AWS: Network ACL basics</a>, <a href=\"https://docs.aws.amazon.com/vpc/latest/userguide/default-network-acl.html\">AWS: Default network ACL</a></p>\n"
+    },
+    {
+     "h": "Chiều về và ephemeral port",
+     "html": "<p>Khách mở web từ port ngẫu nhiên, ví dụ 51000, tới port 443. Gói trả lời đi từ 443 về <strong>51000</strong>. NACL không nhớ nên phải có rule cho dải port đó.</p>\n<div data-fig=\"aws-sg-nacl\"></div>\n\n<p>Dải port tuỳ bên mở kết nối:</p>\n<table>\n<thead>\n<tr>\n<th>Bên mở kết nối</th>\n<th>Dải port nguồn</th>\n</tr>\n</thead>\n<tbody><tr>\n<td>Linux (gồm Amazon Linux)</td>\n<td>32768-61000</td>\n</tr>\n<tr>\n<td>Windows Server 2008 trở lên</td>\n<td>49152-65535</td>\n</tr>\n<tr>\n<td>NAT Gateway, Elastic Load Balancing, Lambda</td>\n<td>1024-65535</td>\n</tr>\n</tbody></table>\n<p>Không biết khách dùng gì thì mở <strong>1024-65535</strong> cho chiều trả lời.</p>\n<p>Nguồn: <a href=\"https://docs.aws.amazon.com/vpc/latest/userguide/custom-network-acl.html\">AWS: Custom network ACLs</a></p>\n"
+    },
+    {
+     "h": "Dùng cái nào cho việc gì",
+     "html": "<ul>\n<li>Lọc chính bằng <strong>Security Group</strong>. Để NACL mặc định cho tới khi có lý do rõ ràng.</li>\n<li>Dùng <strong>NACL</strong> khi cần deny: chặn một dải IP phá hoại, hoặc chặn cứng giữa hai subnet dù ai đó lỡ mở Security Group.</li>\n<li>Trong rule, lấy <strong>Security Group khác làm nguồn</strong> thay vì gõ IP. Ví dụ database cho port 3306 từ nhóm <code>sg-web</code>. Thêm máy web mới thì không phải sửa rule.</li>\n</ul>\n<pre><code>sg-alb   inbound  443   từ 0.0.0.0/0\nsg-web   inbound  8080  từ sg-alb\nsg-db    inbound  3306  từ sg-web\n</code></pre>\n<p>Mỗi lớp chỉ nhận từ lớp ngay trước nó. Đây là cách làm segmentation trên AWS mà không cần chia thật nhiều subnet.</p>\n<blockquote>\n<p>Đừng mở SSH (22) hay RDP (3389) cho 0.0.0.0/0. Quản trị qua VPN, qua bastion, hoặc AWS Systems Manager Session Manager.</p>\n</blockquote>\n"
+    },
+    {
+     "h": "Đọc VPC Flow Logs",
+     "html": "<p>Flow Logs ghi lại từng luồng ở card mạng. Nó <strong>không có nội dung gói</strong>, chỉ có ai nói với ai, port nào, được hay không. Một dòng theo định dạng mặc định:</p>\n<pre><code>2 123456789012 eni-0a1b 203.0.113.50 10.0.1.10 51000 443 6 3 180 1700000000 1700000060 ACCEPT OK\n</code></pre>\n<p>Thứ tự trường: version, account, card mạng, <strong>IP nguồn, IP đích, port nguồn, port đích</strong>, protocol (6 là TCP, 17 là UDP, 1 là ICMP), số gói, số byte, giờ bắt đầu, giờ kết thúc, <strong>ACCEPT hoặc REJECT</strong>, trạng thái log.</p>\n<p>Cách suy ra chỗ hỏng:</p>\n<table>\n<thead>\n<tr>\n<th>Thấy trong log</th>\n<th>Nghĩ tới</th>\n</tr>\n</thead>\n<tbody><tr>\n<td>Chiều vào REJECT</td>\n<td>Security Group hoặc NACL chặn chiều vào</td>\n</tr>\n<tr>\n<td>Chiều vào ACCEPT, chiều ra REJECT</td>\n<td><strong>NACL</strong> chặn gói trả lời. Security Group không chặn gói trả lời</td>\n</tr>\n<tr>\n<td>Chiều vào ACCEPT, không có chiều ra</td>\n<td>Máy không trả lời: dịch vụ chưa chạy, hoặc firewall trong hệ điều hành</td>\n</tr>\n<tr>\n<td>Không có dòng nào</td>\n<td>Gói chưa tới được card mạng: sai route, sai IP, sai DNS</td>\n</tr>\n</tbody></table>\n<p>Lưu ý: log không tức thì (mặc định gom tối đa 10 phút, chọn được 1 phút), và không ghi DNS tới server DNS của Amazon, DHCP, hay địa chỉ metadata <code>169.254.169.254</code>.</p>\n<p>Nguồn: <a href=\"https://docs.aws.amazon.com/vpc/latest/userguide/flow-log-records.html\">AWS: Flow log records</a>, <a href=\"https://docs.aws.amazon.com/vpc/latest/userguide/flow-logs-records-examples.html\">AWS: Ví dụ flow log</a>, <a href=\"https://docs.aws.amazon.com/vpc/latest/userguide/flow-logs-limitations.html\">AWS: Giới hạn của flow log</a></p>\n"
+    },
+    {
+     "h": "Thứ tự kiểm tra khi EC2 không kết nối được",
+     "html": "<ol>\n<li>Máy có <strong>public IP</strong> không, hay đang đi qua NAT Gateway?</li>\n<li>Subnet đang dùng <strong>route table nào</strong>? Bảng đó có <code>0.0.0.0/0</code> không, trỏ đi đâu?</li>\n<li><strong>Security Group</strong>: đúng chiều, đúng port, đúng nguồn chưa?</li>\n<li><strong>NACL</strong>: còn là mặc định không? Nếu không, xem cả chiều về.</li>\n<li>Trong <strong>hệ điều hành</strong>: dịch vụ có nghe port đó không, firewall của máy có chặn không?</li>\n</ol>\n<p>Công cụ giúp bỏ qua việc dò tay: <strong>Reachability Analyzer</strong>. Bạn chọn nguồn và đích, nó phân tích cấu hình rồi chỉ ra thứ đang chặn. Nó đọc cấu hình chứ không biết dịch vụ bên trong máy có chạy hay không. Mỗi lần chạy có tính phí.</p>\n<p>Nguồn: <a href=\"https://docs.aws.amazon.com/vpc/latest/reachability/what-is-reachability-analyzer.html\">AWS: Reachability Analyzer</a></p>\n"
+    }
+   ],
+   "quiz": [
+    {
+     "id": "aws-sec-1t6wx9a",
+     "q": "Security Group cho inbound 443. Có cần thêm rule outbound để gói trả lời của web đi ra không?",
+     "a": [
+      "Không, Security Group nhớ kết nối",
+      "Có, outbound 443",
+      "Có, outbound 1024-65535",
+      "Có, outbound cho đúng IP khách"
+     ],
+     "why": "Security Group là stateful. Chỉ NACL mới cần rule cho gói trả lời."
+    },
+    {
+     "id": "aws-sec-meneuk",
+     "q": "Flow log của web server: chiều vào port 443 ACCEPT, chiều ra từ port 443 REJECT. Chỗ nào sai?",
+     "a": [
+      "NACL thiếu rule outbound cho ephemeral port",
+      "Security Group thiếu inbound 443",
+      "Dịch vụ web chưa chạy",
+      "Thiếu Internet Gateway"
+     ],
+     "why": "Gói trả lời bị chặn thì chỉ có thể là NACL, vì Security Group đã nhớ kết nối. Dịch vụ chưa chạy thì sẽ không có chiều ra kiểu này."
+    },
+    {
+     "id": "aws-sec-rp2mz8",
+     "q": "Cần chặn riêng IP 203.0.113.50 trong khi web vẫn mở cho mọi người. Dùng gì?",
+     "a": [
+      "Rule deny trong NACL, số thứ tự nhỏ hơn rule allow",
+      "Rule deny trong Security Group",
+      "Xoá route tới IP đó trong route table",
+      "Rule deny trong NACL, đặt sau rule allow"
+     ],
+     "why": "Security Group không có deny. NACL dừng ở dòng đầu khớp nên deny phải đứng trước."
+    },
+    {
+     "id": "aws-sec-1t1880t",
+     "q": "Vừa tạo NACL mới và gắn vào subnet, chưa thêm rule nào. Chuyện gì xảy ra?",
+     "a": [
+      "Mọi traffic vào ra subnet bị chặn",
+      "Không đổi gì, vì NACL mới mặc định cho qua hết",
+      "Chỉ chiều vào bị chặn",
+      "Security Group được dùng thay thế"
+     ],
+     "why": "NACL tự tạo chỉ có dòng * là deny. Chỉ NACL mặc định của VPC mới cho qua hết."
+    },
+    {
+     "id": "aws-sec-1m6r05e",
+     "q": "Cách viết rule nào tốt nhất cho database chỉ nhận từ các máy web, số lượng máy web thay đổi liên tục?",
+     "a": [
+      "Nguồn là Security Group của máy web",
+      "Nguồn là IP của từng máy web",
+      "Nguồn là 0.0.0.0/0 và dựa vào mật khẩu database",
+      "Nguồn là dải IP của cả VPC"
+     ],
+     "why": "Máy web mới gắn cùng Security Group thì tự được phép, không phải sửa rule."
+    },
+    {
+     "id": "aws-sec-sr9ujv",
+     "q": "Khách không vào được web. Flow log của card mạng không có dòng nào về IP của khách. Nên kiểm tra gì trước?",
+     "a": [
+      "DNS, public IP và route, vì gói chưa tới card mạng",
+      "Rule outbound của Security Group",
+      "Cấu hình của dịch vụ web",
+      "Ephemeral port trong NACL"
+     ],
+     "why": "Bị chặn thì vẫn có dòng REJECT. Không có dòng nào nghĩa là gói chưa tới. Nhớ chờ đủ thời gian gom log trước khi kết luận."
+    }
+   ]
+  },
+  {
+   "id": "aws-hybrid",
+   "level": 5,
+   "port": "Hybrid",
+   "title": "AWS hybrid: nối trụ sở với cloud",
+   "summary": "Site-to-Site VPN, Direct Connect, Transit Gateway, và những chỗ hay hỏng khi ghép on-prem với VPC.",
+   "labs": [],
+   "file": "22-aws-hybrid.md",
+   "lessons": [
+    {
+     "h": "Chọn đường nối",
+     "html": "<table>\n<thead>\n<tr>\n<th></th>\n<th>Site-to-Site VPN</th>\n<th>Direct Connect</th>\n</tr>\n</thead>\n<tbody><tr>\n<td>Đi qua</td>\n<td>Internet</td>\n<td>Đường riêng tới điểm kết nối của AWS</td>\n</tr>\n<tr>\n<td>Có ngay không</td>\n<td>Có, dựng trong ngày</td>\n<td>Không, phải chờ kéo đường</td>\n</tr>\n<tr>\n<td>Băng thông</td>\n<td>Tới 1,25 Gbps mỗi tunnel. Loại large bandwidth tới 5 Gbps, chỉ dùng với Transit Gateway hoặc Cloud WAN</td>\n<td>1, 10, 100, 400 Gbps. Mức thấp hơn thì mua qua đối tác</td>\n</tr>\n<tr>\n<td>Độ trễ</td>\n<td>Lên xuống theo Internet</td>\n<td>Ổn định hơn</td>\n</tr>\n<tr>\n<td>Mã hoá</td>\n<td>Có, IPsec</td>\n<td><strong>Mặc định không</strong>. Cần thì chạy VPN bên trong, hoặc MACsec nếu cổng hỗ trợ</td>\n</tr>\n</tbody></table>\n<p>Cách đi phổ biến: bắt đầu bằng VPN, khi traffic lớn hoặc cần ổn định thì thêm Direct Connect và giữ VPN làm dự phòng.</p>\n<p><strong>Dự phòng Direct Connect</strong> cần nhiều hơn một đường. AWS chia ba mức:</p>\n<ul>\n<li><strong>Development and test</strong>: nhiều kết nối trên các thiết bị khác nhau, nhưng cùng một địa điểm. Hỏng cả địa điểm là mất.</li>\n<li><strong>High resiliency</strong>: hai kết nối ở hai địa điểm. SLA 99,9%.</li>\n<li><strong>Maximum resiliency</strong>: kết nối riêng trên các thiết bị riêng, ở nhiều địa điểm. SLA 99,99%.</li>\n</ul>\n<p>Nguồn: <a href=\"https://docs.aws.amazon.com/vpn/latest/s2svpn/vpn-limits.html\">AWS: Site-to-Site VPN quotas</a>, <a href=\"https://docs.aws.amazon.com/directconnect/latest/UserGuide/Welcome.html\">AWS: Direct Connect</a>, <a href=\"https://docs.aws.amazon.com/directconnect/latest/UserGuide/encryption-in-transit.html\">AWS: Mã hoá trên Direct Connect</a>, <a href=\"https://docs.aws.amazon.com/directconnect/latest/UserGuide/resiliency_toolkit.html\">AWS: Resiliency Toolkit</a></p>\n"
+    },
+    {
+     "h": "Site-to-Site VPN: luôn có hai tunnel",
+     "html": "<p>Tên gọi của AWS:</p>\n<ul>\n<li><strong>Customer gateway device</strong>: thiết bị thật của bạn, ví dụ FortiGate. <strong>Customer gateway</strong> chỉ là bản khai báo IP và AS của nó trên AWS.</li>\n<li><strong>Virtual private gateway (VGW)</strong>: đầu VPN phía AWS, gắn vào <strong>một</strong> VPC.</li>\n<li><strong>Transit gateway (TGW)</strong>: đầu VPN dùng chung cho nhiều VPC.</li>\n</ul>\n<p>Mỗi kết nối VPN có <strong>hai tunnel</strong>, tới hai đầu khác nhau của AWS. AWS thỉnh thoảng hạ một tunnel để bảo trì, nên phải dựng cả hai.</p>\n<div data-fig=\"aws-hybrid-vpn\"></div>\n\n<ul>\n<li><strong>Định tuyến</strong>: nên dùng BGP để tự chuyển khi một tunnel chết. Static cũng chạy, nhưng đừng trộn: đã dùng BGP thì không khai static được trên cùng kết nối.</li>\n<li><strong>Chiều về</strong>: AWS tự chọn một tunnel để gửi về phía bạn. Gói đi tunnel 1 mà trả lời về tunnel 2 thì FortiGate có thể bỏ vì asymmetric routing. Fortinet hướng dẫn chọn hẳn một tunnel chính bằng BGP: quảng bá route qua tunnel phụ với AS path dài hơn hoặc MED cao hơn, và ưu tiên cùng tunnel đó ở chiều đi.</li>\n<li><strong>Chọn tunnel ưu tiên</strong>: route cụ thể hơn thắng trước, rồi tới AS path, rồi tới MED.</li>\n<li><strong>Chạy song song để cộng băng thông (ECMP)</strong>: chỉ có với <strong>transit gateway và BGP</strong>. VGW không hỗ trợ.</li>\n<li><strong>Ai bắt đầu</strong>: mặc định phía bạn phải khởi tạo IKE. Tunnel không có traffic mà cũng không ai khởi tạo thì sẽ down, và đó không phải lỗi cấu hình.</li>\n</ul>\n<p>Nguồn: <a href=\"https://docs.aws.amazon.com/vpn/latest/s2svpn/how_it_works.html\">AWS: Site-to-Site VPN hoạt động thế nào</a>, <a href=\"https://docs.aws.amazon.com/vpn/latest/s2svpn/vpn-route-priority.html\">AWS: Route priority của VPN</a>, <a href=\"https://docs.aws.amazon.com/vpn/latest/s2svpn/your-cgw.html\">AWS: Customer gateway device</a>, <a href=\"https://docs.aws.amazon.com/vpn/latest/s2svpn/initiate-vpn-tunnels.html\">AWS: Khởi tạo tunnel</a>, <a href=\"https://community.fortinet.com/fortigate-3/technical-tip-how-to-fix-the-random-load-balancing-traffic-issue-on-redundant-active-ipsec-tunnels-between-fortigate-and-aws-vpg-136945\">Fortinet: Hai tunnel tới AWS</a></p>\n"
+    },
+    {
+     "h": "MTU qua VPN",
+     "html": "<p>VPN của AWS có MTU <strong>1446</strong> và MSS <strong>1406</strong>. Nó <strong>không hỗ trợ Path MTU Discovery</strong>, nên đừng trông vào việc hai đầu tự dò ra.</p>\n<p>Vì vậy đặt MSS ngay trên thiết bị của bạn:</p>\n<pre><code>! Cisco IOS, trên interface tunnel\ninterface Tunnel1\n ip mtu 1446\n ip tcp adjust-mss 1406\n\n# FortiGate, trên policy đi vào tunnel\nconfig firewall policy\n    edit &lt;id&gt;\n        set tcp-mss-sender 1406\n        set tcp-mss-receiver 1406\n    next\nend\n</code></pre>\n<p>Quên bước này thì gặp đúng lỗi &quot;ping được, web treo&quot;. Cách chẩn đoán có ở bài Troubleshooting, kèm lab.</p>\n<p>Nguồn: <a href=\"https://docs.aws.amazon.com/vpn/latest/s2svpn/vpn-limits.html\">AWS: Site-to-Site VPN quotas</a>, <a href=\"https://community.fortinet.com/fortigate-3/technical-tip-setting-tcp-mss-value-96548\">Fortinet: Đặt TCP MSS</a></p>\n"
+    },
+    {
+     "h": "Nhiều VPC: peering hay Transit Gateway",
+     "html": "<ul>\n<li><strong>VPC peering</strong> nối từng cặp. Không <strong>bắc cầu</strong> được: A nối B, B nối C thì A vẫn không tới C. Cũng không mượn được VPN, Internet Gateway hay NAT Gateway của VPC bên kia. Hai VPC trùng IP thì không peering được.</li>\n<li><strong>Transit Gateway</strong> là router trung tâm. Mỗi VPC, mỗi VPN là một <strong>attachment</strong>.</li>\n</ul>\n<p>Vài VPC, ít thay đổi thì peering là đủ. Nhiều VPC hoặc có nối về on-prem thì dùng Transit Gateway.</p>\n<p>Transit Gateway có hai khái niệm phải phân biệt:</p>\n<ul>\n<li><strong>Association</strong>: attachment này dùng route table nào để <strong>tra đường đi</strong>. Mỗi attachment chỉ gắn với một bảng.</li>\n<li><strong>Propagation</strong>: attachment này <strong>quảng bá dải IP của nó</strong> vào những bảng nào.</li>\n</ul>\n<p>Tách prod và dev mà vẫn cho cả hai dùng chung hạ tầng thì làm bằng hai route table, chứ không cần firewall.</p>\n<blockquote>\n<p>Chỗ quên nhiều nhất: Transit Gateway biết đường rồi, nhưng <strong>route table của subnet trong VPC</strong> vẫn phải thêm dòng trỏ về Transit Gateway. Thiếu dòng đó thì gói tới được EC2 mà không về được.</p>\n</blockquote>\n<p>Nguồn: <a href=\"https://docs.aws.amazon.com/vpc/latest/peering/vpc-peering-basics.html\">AWS: VPC peering basics</a>, <a href=\"https://docs.aws.amazon.com/vpc/latest/tgw/how-transit-gateways-work.html\">AWS: Transit gateway hoạt động thế nào</a></p>\n"
+    },
+    {
+     "h": "Đặt FortiGate trong AWS",
+     "html": "<p>Lý do hay gặp: muốn IPS, lọc ứng dụng, hoặc quản lý chung một bộ policy với on-prem. Mô hình phổ biến là một <strong>VPC firewall</strong> riêng, Transit Gateway đẩy traffic giữa các VPC qua đó.</p>\n<div data-fig=\"aws-inspection\"></div>\n\n<p>Hai thứ bắt buộc, thiếu là hỏng:</p>\n<ol>\n<li>Tắt <strong>source/destination check</strong> trên card mạng của firewall. Mặc định EC2 bỏ mọi gói không gửi từ nó hoặc tới nó, mà firewall thì sống bằng gói của người khác.</li>\n<li>Bật <strong>appliance mode</strong> trên attachment của VPC firewall khi có firewall ở nhiều AZ. Không bật thì chiều đi và chiều về có thể vào hai firewall khác nhau.</li>\n</ol>\n<p>HA cũng khác on-prem. VPC không có broadcast nên không chuyển IP bằng gratuitous ARP được. Failover phải dựa vào gọi API để đổi route hoặc chuyển IP, hoặc đặt load balancer phía trước. Đọc đúng tài liệu của hãng cho mô hình bạn chọn.</p>\n<p>Nguồn: <a href=\"https://docs.aws.amazon.com/vpc/latest/tgw/transit-gateway-appliance-scenario.html\">AWS: Appliance trong shared services VPC</a>, <a href=\"https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/using-eni.html\">AWS: Network interface</a></p>\n"
+    },
+    {
+     "h": "DNS giữa hai bên",
+     "html": "<p>Mạng thông mà tên không ra IP thì người dùng vẫn thấy &quot;không vào được&quot;. Route 53 Resolver có hai loại endpoint, đặt tên theo hướng nhìn từ VPC:</p>\n<ul>\n<li><strong>Inbound endpoint</strong>: on-prem hỏi tên trong AWS. DNS của công ty forward zone nội bộ của AWS vào đây.</li>\n<li><strong>Outbound endpoint</strong>: máy trong VPC hỏi tên on-prem, ví dụ <code>corp.example</code>. Cần thêm rule forward về DNS của công ty.</li>\n</ul>\n<p>Firewall phải mở port 53 cả UDP và TCP giữa hai bên.</p>\n<p>Nguồn: <a href=\"https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/resolver-overview-DSN-queries-to-vpc.html\">AWS: Route 53 Resolver endpoints</a></p>\n"
+    },
+    {
+     "h": "Danh sách kiểm trước khi bàn giao",
+     "html": "<ol>\n<li>Dải IP không trùng nhau giữa on-prem và mọi VPC.</li>\n<li>Cả hai tunnel up, đã thử tắt từng tunnel.</li>\n<li>Route đủ <strong>bốn chỗ</strong>: thiết bị on-prem, Transit Gateway hoặc VGW, route table của subnet, và route về trong LAN on-prem.</li>\n<li>Security Group và NACL cho dải IP on-prem.</li>\n<li>MSS đã chỉnh, đã thử tải một file lớn chứ không chỉ ping.</li>\n<li>DNS hai chiều.</li>\n<li>Có cảnh báo khi một tunnel xuống. Mất một tunnel thì người dùng không biết, tới lúc mất cái thứ hai mới sập.</li>\n</ol>\n"
+    }
+   ],
+   "quiz": [
+    {
+     "id": "aws-hybrid-10yshy9",
+     "q": "Kết nối Site-to-Site VPN của AWS có bao nhiêu tunnel, và nên làm gì với chúng?",
+     "a": [
+      "Hai tunnel, dựng cả hai",
+      "Một tunnel, AWS tự dự phòng phía sau",
+      "Hai tunnel, chỉ dựng cái đầu cho đơn giản",
+      "Bốn tunnel, mỗi AZ một cái"
+     ],
+     "why": "AWS có thể hạ một tunnel để bảo trì. Chỉ dựng một tunnel nghĩa là thỉnh thoảng sẽ mất kết nối."
+    },
+    {
+     "id": "aws-hybrid-1dyin2e",
+     "q": "VPN về Transit Gateway đã up, BGP đã up, gói tới được EC2 nhưng không có trả lời. Nghi chỗ nào trước?",
+     "a": [
+      "Route table của subnet chưa có dải on-prem trỏ về Transit Gateway",
+      "Pre-shared key sai",
+      "Transit Gateway chưa học được dải của VPC",
+      "Thiếu NAT Gateway"
+     ],
+     "why": "Gói đã tới EC2 nên VPN và chiều đi đều ổn. BGP không tự điền route vào route table của VPC khi dùng Transit Gateway."
+    },
+    {
+     "id": "aws-hybrid-g75tzz",
+     "q": "Cần cộng băng thông của nhiều tunnel VPN vào AWS. Điều kiện là gì?",
+     "a": [
+      "Transit Gateway và BGP",
+      "Virtual private gateway và static route",
+      "Virtual private gateway và BGP",
+      "Direct Connect gateway và static route"
+     ],
+     "why": "ECMP chỉ có trên kết nối VPN của Transit Gateway dùng định tuyến động."
+    },
+    {
+     "id": "aws-hybrid-15ueet",
+     "q": "VPC A peering với B, B peering với C. Máy ở A gọi máy ở C thì sao?",
+     "a": [
+      "Không được, peering không bắc cầu",
+      "Được nếu Security Group cho phép",
+      "Được nếu thêm route ở B",
+      "Được vì cùng một Region"
+     ],
+     "why": "Phải peering trực tiếp A với C, hoặc chuyển sang Transit Gateway."
+    },
+    {
+     "id": "aws-hybrid-xvtg86",
+     "q": "Công ty yêu cầu mọi dữ liệu lên AWS phải mã hoá và vừa mua Direct Connect. Nói gì với họ?",
+     "a": [
+      "Direct Connect mặc định không mã hoá, cần thêm IPsec hoặc MACsec",
+      "Đường riêng nên coi như đã mã hoá",
+      "Direct Connect dùng sẵn IPsec",
+      "Chỉ cần bật BGP MD5"
+     ],
+     "why": "Đường riêng không có nghĩa là mã hoá. BGP MD5 chỉ xác thực phiên BGP, không mã hoá dữ liệu."
+    },
+    {
+     "id": "aws-hybrid-1jcnybp",
+     "q": "Firewall chạy trên EC2 nhận được gói nhưng không chuyển tiếp được gói nào. Policy đã cho phép. Kiểm tra gì?",
+     "a": [
+      "Source/destination check trên card mạng còn bật",
+      "Elastic IP của firewall",
+      "Số lượng NAT Gateway",
+      "Phiên bản IKE"
+     ],
+     "why": "EC2 mặc định bỏ gói không phải của nó. Làm router, NAT hay firewall thì phải tắt kiểm tra này."
+    },
+    {
+     "id": "aws-hybrid-q23mlh",
+     "q": "Hai firewall ở hai AZ sau Transit Gateway. Kết nối giữa hai VPC lúc được lúc không, tuỳ máy. Cách sửa?",
+     "a": [
+      "Bật appliance mode trên attachment của VPC firewall",
+      "Bật appliance mode trên attachment của VPC ứng dụng",
+      "Đổi BGP sang static",
+      "Giảm MSS xuống 1300"
+     ],
+     "why": "Appliance mode giữ hai chiều của một flow vào cùng một firewall. Không có nó, gói về có thể rơi vào firewall chưa có session."
+    }
+   ]
+  },
+  {
+   "id": "troubleshooting",
+   "level": 2,
+   "port": "Gỡ lỗi",
+   "title": "Troubleshooting: tìm lỗi có phương pháp",
+   "summary": "Khoanh vùng sự cố bằng vài phép thử, đọc gói TCP, và trả lời câu \"mạng chậm\" bằng số liệu.",
+   "labs": [
+    "mtu"
+   ],
+   "file": "23-troubleshooting.md",
+   "lessons": [
+    {
+     "h": "Hỏi trước, gõ lệnh sau",
+     "html": "<p>Một phút hỏi đúng thường đỡ được một giờ dò. Năm câu nên hỏi:</p>\n<ol>\n<li><strong>Cái gì</strong> không được? Một web, hay mọi thứ? Thông báo lỗi nguyên văn là gì?</li>\n<li><strong>Ai</strong> bị? Một người, một phòng, một chi nhánh, hay tất cả?</li>\n<li><strong>Từ lúc nào?</strong> Trước đó có chạy không?</li>\n<li><strong>Có gì vừa thay đổi?</strong> Đổi cấu hình, cập nhật, chuyển chỗ ngồi, thay thiết bị.</li>\n<li><strong>Có lặp lại được không</strong>, hay lúc được lúc không?</li>\n</ol>\n<p>Câu trả lời đã khoanh được vùng:</p>\n<table>\n<thead>\n<tr>\n<th>Câu trả lời</th>\n<th>Nghĩ tới</th>\n</tr>\n</thead>\n<tbody><tr>\n<td>Một người bị</td>\n<td>Máy, dây, port, tài khoản của người đó</td>\n</tr>\n<tr>\n<td>Cả một VLAN bị</td>\n<td>Gateway, DHCP, trunk, policy của VLAN</td>\n</tr>\n<tr>\n<td>Mọi người bị, một dịch vụ</td>\n<td>Server, DNS của dịch vụ, policy tới nó</td>\n</tr>\n<tr>\n<td>Mọi người bị, mọi thứ</td>\n<td>Core, firewall, ISP</td>\n</tr>\n<tr>\n<td>Lúc được lúc không</td>\n<td>Hai đường đi khác nhau: ECMP, HA, asymmetric routing, trùng IP</td>\n</tr>\n</tbody></table>\n"
+    },
+    {
+     "h": "Khoanh vùng: mỗi phép thử loại một nửa",
+     "html": "<p>Đừng thử lần lượt mọi khả năng. Chọn phép thử mà kết quả nào cũng loại được nhiều thứ.</p>\n<div data-fig=\"ts-khoanh-vung\"></div>\n\n<p>Hai kết quả khác nhau hẳn khi mở một port:</p>\n<ul>\n<li><strong>Timeout</strong> (chờ lâu rồi lỗi): gói bị bỏ im lặng. Nghĩ tới firewall, route, chiều về.</li>\n<li><strong>Connection refused</strong> (lỗi ngay): có ai đó trả RST. Thường là server sống nhưng dịch vụ không nghe port đó.</li>\n</ul>\n<table>\n<thead>\n<tr>\n<th>Muốn biết</th>\n<th>Windows</th>\n<th>Linux</th>\n</tr>\n</thead>\n<tbody><tr>\n<td>IP, gateway, DNS của máy</td>\n<td><code>ipconfig /all</code></td>\n<td><code>ip addr</code>, <code>ip route</code></td>\n</tr>\n<tr>\n<td>Tới được IP không</td>\n<td><code>ping 10.0.20.7</code></td>\n<td><code>ping 10.0.20.7</code></td>\n</tr>\n<tr>\n<td>Port có mở không</td>\n<td><code>Test-NetConnection 10.0.20.7 -Port 443</code></td>\n<td><code>nc -vz 10.0.20.7 443</code></td>\n</tr>\n<tr>\n<td>Tên ra IP nào</td>\n<td><code>nslookup web.example</code></td>\n<td><code>dig web.example</code></td>\n</tr>\n<tr>\n<td>Đi qua những chặng nào</td>\n<td><code>tracert -d 10.0.20.7</code></td>\n<td><code>traceroute -n 10.0.20.7</code></td>\n</tr>\n</tbody></table>\n<p>Trên thiết bị:</p>\n<pre><code>! Cisco\nshow ip route 10.0.20.7\nshow mac address-table address &lt;mac&gt;\nshow interfaces &lt;port&gt;            (xem CRC, output drops, duplex)\n\n# FortiGate\nget router info routing-table details 10.0.20.7\ndiagnose sniffer packet any &#39;host 10.0.20.7 and port 443&#39; 4\ndiagnose debug flow               (xem bài FortiGate)\n</code></pre>\n<blockquote>\n<p><code>traceroute</code> có dấu <code>*</code> chưa chắc là hỏng. Nhiều router được đặt để không trả lời. Chỉ đáng lo khi <strong>từ một chặng trở đi</strong> tất cả đều là <code>*</code> và đích cũng không tới.</p>\n</blockquote>\n"
+    },
+    {
+     "h": "Đọc một kết nối TCP",
+     "html": "<p>Bắt gói rồi nhìn theo thứ tự này, phần lớn sự cố lộ ra ngay ở vài gói đầu:</p>\n<table>\n<thead>\n<tr>\n<th>Thấy trong capture</th>\n<th>Ý nghĩa</th>\n</tr>\n</thead>\n<tbody><tr>\n<td>SYN gửi đi nhiều lần, không có trả lời</td>\n<td>Gói bị bỏ giữa đường, hoặc mất chiều về</td>\n</tr>\n<tr>\n<td>SYN rồi nhận RST ngay</td>\n<td>Port đóng, hoặc firewall từ chối</td>\n</tr>\n<tr>\n<td>Bắt tay xong, gói nhỏ qua, gói lớn gửi lại mãi</td>\n<td>Lỗi MTU</td>\n</tr>\n<tr>\n<td>Nhiều <strong>retransmission</strong> rải rác</td>\n<td>Mất gói: link lỗi, nghẽn, duplex lệch, Wi-Fi yếu</td>\n</tr>\n<tr>\n<td><strong>Zero window</strong> từ một bên</td>\n<td>Ứng dụng bên đó đọc không kịp. Không phải lỗi mạng</td>\n</tr>\n<tr>\n<td>Bắt tay nhanh, gửi request rồi chờ lâu mới có dữ liệu</td>\n<td>Server xử lý chậm. Không phải lỗi mạng</td>\n</tr>\n</tbody></table>\n<p>Bộ lọc Wireshark hay dùng:</p>\n<pre><code>ip.addr == 10.0.20.7 &amp;&amp; tcp.port == 443\ntcp.flags.syn == 1\ntcp.flags.reset == 1\ntcp.analysis.retransmission\ntcp.analysis.zero_window\n</code></pre>\n<p>Hai lưu ý khi bắt gói:</p>\n<ul>\n<li>Bắt ở <strong>hai đầu cùng lúc</strong> nếu được. Một đầu chỉ cho biết gói đã gửi, hai đầu mới cho biết gói mất ở đâu.</li>\n<li>File capture có thể chứa mật khẩu, cookie và dữ liệu khách hàng. Lọc trước khi bắt, đừng gửi file lên nơi công cộng.</li>\n</ul>\n"
+    },
+    {
+     "h": "\"Mạng chậm\": tách thời gian ra từng phần",
+     "html": "<p>Đừng trả lời &quot;ping vẫn tốt&quot;. Đo xem chậm ở đoạn nào. <code>curl</code> có sẵn trên Windows 10 trở lên (trong PowerShell gõ <code>curl.exe</code>):</p>\n<pre><code>curl.exe -s -o NUL -w &quot;dns %{time_namelookup}  tcp %{time_connect}  tls %{time_appconnect}  first %{time_starttransfer}  total %{time_total}\\n&quot; https://web.example/\n</code></pre>\n<p>Các số <strong>cộng dồn từ lúc bắt đầu</strong>, nên phải lấy hiệu. Trên Linux đổi <code>NUL</code> thành <code>/dev/null</code>.</p>\n<table>\n<thead>\n<tr>\n<th>Đoạn</th>\n<th>Cách tính</th>\n<th>Dài nghĩa là</th>\n</tr>\n</thead>\n<tbody><tr>\n<td>Hỏi DNS</td>\n<td>dns</td>\n<td>DNS chậm hoặc server DNS đầu tiên đã chết</td>\n</tr>\n<tr>\n<td>Đường mạng</td>\n<td>tcp trừ dns</td>\n<td>Độ trễ mạng, khoảng một vòng đi về</td>\n</tr>\n<tr>\n<td>Server nghĩ</td>\n<td>first trừ tls</td>\n<td>Ứng dụng hoặc database chậm</td>\n</tr>\n<tr>\n<td>Tải dữ liệu</td>\n<td>total trừ first</td>\n<td>Băng thông, mất gói, hoặc file quá lớn</td>\n</tr>\n</tbody></table>\n<p>Ví dụ <code>dns 0.004  tcp 0.016  tls 0.045  first 3.210  total 3.260</code>: mạng mất 12 ms, còn server mất hơn 3 giây. Đưa dòng này cho đội ứng dụng thì hết tranh cãi.</p>\n<p>Nếu đúng là do mạng, xem tiếp: băng thông link có chạm trần giờ cao điểm không, port có lỗi CRC hay output drops không, đường đi có vừa đổi sang tuyến dài hơn không.</p>\n"
+    },
+    {
+     "h": "Lỗi MTU: ping được, web treo",
+     "html": "<p>Dấu hiệu đặc trưng: kết nối mở được, đăng nhập SSH được, nhưng tải trang, gửi file hay gõ <code>ls</code> ở thư mục nhiều file thì đứng. Hay gặp ngay sau khi thêm VPN, PPPoE hoặc VXLAN, vì chúng ăn bớt chỗ trong gói.</p>\n<div data-fig=\"ts-mtu\"></div>\n\n<p>Cách đo MTU thật, gửi gói có DF (không cho cắt nhỏ) rồi giảm dần:</p>\n<pre><code>Windows:  ping -f -l 1418 10.20.1.10\nLinux:    ping -M do -s 1418 10.20.1.10\n\nMTU = số lớn nhất còn qua + 28   (IP 20 + ICMP 8)\nMSS = MTU - 40                   (IP 20 + TCP 20)\n</code></pre>\n<p>Sửa theo thứ tự ưu tiên: cho <strong>ICMP type 3 code 4</strong> đi qua, rồi mới tới <strong>MSS clamping</strong> trên thiết bị VPN. Đừng xoá cờ DF nếu còn cách khác.</p>\n<p>Nguồn: <a href=\"https://www.cisco.com/c/en/us/support/docs/ip/generic-routing-encapsulation-gre/25885-pmtud-ipfrag.html\">Cisco: MTU, MSS và PMTUD với GRE và IPsec</a></p>\n"
+    },
+    {
+     "h": "Sửa và đóng sự cố",
+     "html": "<ol>\n<li><strong>Đổi một thứ một lần.</strong> Đổi ba thứ cùng lúc mà chạy lại thì không biết cái nào có tác dụng.</li>\n<li><strong>Ghi trạng thái trước khi đổi</strong> và biết chắc cách quay lại. Trên Cisco có thể đặt <code>reload in 10</code> trước khi sửa từ xa.</li>\n<li><strong>Ưu tiên khôi phục dịch vụ.</strong> Chuyển sang đường dự phòng trước, tìm nguyên nhân sau, nhưng nhớ lưu log và capture trước khi khởi động lại thiết bị.</li>\n<li><strong>Thử lại bằng đúng việc người dùng làm</strong>, không chỉ ping.</li>\n<li><strong>Ghi lại</strong>: dấu hiệu, nguyên nhân, cách sửa, cách phát hiện sớm hơn lần sau.</li>\n</ol>\n<blockquote>\n<p>Khi phỏng vấn gặp câu &quot;user báo mạng chậm, bạn làm gì?&quot;, hãy trả lời theo đúng khung này: hỏi phạm vi, đo từng đoạn, khoanh vùng, đưa bằng chứng. Người hỏi muốn thấy cách nghĩ, không phải danh sách lệnh.</p>\n</blockquote>\n"
+    }
+   ],
+   "quiz": [
+    {
+     "id": "troubleshooting-646mso",
+     "q": "Mở port 443 tới server thì báo connection refused ngay lập tức. Kết luận hợp lý nhất?",
+     "a": [
+      "Đường đi thông hai chiều, dịch vụ không nghe port đó hoặc có thiết bị chủ động từ chối",
+      "Firewall đang bỏ gói im lặng",
+      "Sai default gateway trên máy người dùng",
+      "DNS trả sai IP nên không có ai trả lời"
+     ],
+     "why": "Lỗi ngay nghĩa là có RST trả về. Bị bỏ im lặng thì phải là timeout."
+    },
+    {
+     "id": "troubleshooting-1tp2feo",
+     "q": "Kết quả curl: dns 0.003, tcp 0.015, tls 0.040, first 4.100, total 4.150. Chậm ở đâu?",
+     "a": [
+      "Server xử lý request",
+      "DNS",
+      "Độ trễ đường mạng",
+      "Băng thông tải về"
+     ],
+     "why": "Các số cộng dồn. Từ tls tới first mất hơn 4 giây, trong khi mạng chỉ mất 12 ms."
+    },
+    {
+     "id": "troubleshooting-z1q6n7",
+     "q": "Chỉ người dùng ở một VLAN mất mạng, VLAN khác trên cùng switch vẫn chạy. Nên nhìn đâu trước?",
+     "a": [
+      "Gateway, DHCP, trunk và policy của VLAN đó",
+      "Đường ISP",
+      "Nguồn điện của switch",
+      "DNS công cộng"
+     ],
+     "why": "Phạm vi sự cố loại luôn những thứ dùng chung như ISP và nguồn điện."
+    },
+    {
+     "id": "troubleshooting-14g36v6",
+     "q": "SSH vào server qua VPN được, nhưng gõ lệnh in ra nhiều chữ là treo. Nghi gì?",
+     "a": [
+      "MTU nhỏ hơn trên đường VPN và ICMP bị chặn",
+      "Sai mật khẩu SSH",
+      "Server hết RAM",
+      "Thiếu default route"
+     ],
+     "why": "Gói nhỏ qua, gói lớn không qua là dấu hiệu của lỗi MTU."
+    },
+    {
+     "id": "troubleshooting-g5xq5k",
+     "q": "Ping có DF với 1372 byte data thì qua, 1373 thì không. MTU của đường đi là bao nhiêu?",
+     "a": [
+      "1400",
+      "1372",
+      "1412",
+      "1344"
+     ],
+     "why": "Cộng 28 byte header: IP 20 và ICMP 8."
+    },
+    {
+     "id": "troubleshooting-fczujt",
+     "q": "Capture có nhiều gói zero window từ phía server. Nói gì với đội server?",
+     "a": [
+      "Ứng dụng trên server đọc dữ liệu không kịp",
+      "Đường mạng đang mất gói",
+      "Firewall chặn port",
+      "MTU sai"
+     ],
+     "why": "Zero window là bên nhận báo &quot;bộ đệm đầy, đừng gửi nữa&quot;. Mạng chỉ chuyển lời."
+    },
+    {
+     "id": "troubleshooting-6er4zh",
+     "q": "Traceroute có chặng thứ 3 là dấu *, các chặng sau và đích vẫn trả lời. Nên làm gì?",
+     "a": [
+      "Bỏ qua, router đó chỉ không trả lời traceroute",
+      "Báo ISP là chặng 3 đang hỏng",
+      "Đổi default gateway",
+      "Khởi động lại router ở chặng 3"
+     ],
+     "why": "Gói vẫn đi qua chặng đó tới đích. Nhiều router hạn chế hoặc tắt việc trả lời ICMP."
+    },
+    {
+     "id": "troubleshooting-15l60wi",
+     "q": "Đã biết cách sửa nhưng phải làm từ xa trên router duy nhất của chi nhánh. Việc nào nên làm trước?",
+     "a": [
+      "Chuẩn bị đường lui, ví dụ đặt reload in 10 trước khi đổi",
+      "Lưu cấu hình mới vào startup-config ngay khi gõ xong",
+      "Đổi hết các chỗ nghi ngờ một lượt cho nhanh",
+      "Xoá log cũ cho dễ đọc"
+     ],
+     "why": "Nếu lệnh mới làm mất kết nối, router tự khởi động lại với cấu hình cũ. Lưu ngay thì mất luôn đường lui. Sửa xong và đã thử thì nhớ reload cancel."
+    }
+   ]
   }
  ],
  "tickets": [
@@ -2626,6 +3082,114 @@ const CONTENT = {
     "Tăng thời gian timeout EAP của client"
    ],
    "why": "Rejects bằng 0 và Timeouts bằng số request cho thấy server không trả lời, không phải từ chối. Log server nói rõ IP nguồn 198.51.100.30 không có trong danh sách network device nên gói bị bỏ. Port, aaa-override và EAP timeout không giải thích được việc server im lặng."
+  },
+  {
+   "id": "ticket-aws-nacl",
+   "title": "Siết NACL xong web trên AWS chết",
+   "story": "<p>Đội bảo mật vừa thay NACL mặc định của public subnet bằng NACL riêng. Từ đó khách ngoài mở web đều timeout. Security Group không đổi.</p>\n",
+   "clues": [
+    {
+     "h": "VPC Flow Logs trên card mạng của web",
+     "text": "srcaddr        dstaddr        srcport  dstport  protocol  action\n203.0.113.50   10.0.1.10      51000    443      6         ACCEPT\n10.0.1.10      203.0.113.50   443      51000    6         REJECT"
+    },
+    {
+     "h": "Network ACL của subnet",
+     "text": "Inbound                                Outbound\n100  TCP 443  0.0.0.0/0  ALLOW         100  TCP 443  0.0.0.0/0  ALLOW\n*    ALL      0.0.0.0/0  DENY          *    ALL      0.0.0.0/0  DENY"
+    },
+    {
+     "h": "Security Group của web",
+     "text": "Inbound   TCP 443  0.0.0.0/0\nOutbound  ALL      0.0.0.0/0"
+    }
+   ],
+   "a": [
+    "Thêm rule outbound TCP 1024-65535 vào NACL",
+    "Thêm rule outbound TCP 1024-65535 vào Security Group",
+    "Gắn Elastic IP mới cho web",
+    "Thêm rule inbound TCP 1024-65535 vào Security Group"
+   ],
+   "why": "Chiều vào ACCEPT, chiều trả lời REJECT. Security Group nhớ kết nối nên không chặn gói trả lời, chỉ còn NACL. Gói trả lời có port đích 51000, không khớp rule outbound 443."
+  },
+  {
+   "id": "ticket-aws-tgw-route-ve",
+   "title": "VPN lên AWS up nhưng không ping được EC2",
+   "story": "<p>Trụ sở (10.0.0.0/16) vừa nối VPN tới Transit Gateway. Hai tunnel và BGP đều up. Ping EC2 10.20.1.10 không có trả lời.</p>\n",
+   "clues": [
+    {
+     "h": "Route trên FortiGate",
+     "text": "B   10.20.0.0/16 [20/0] via 169.254.10.1, aws-t1\n                        via 169.254.11.1, aws-t2"
+    },
+    {
+     "h": "Bắt gói trên EC2",
+     "text": "10.0.1.20 > 10.20.1.10: ICMP echo request\n10.20.1.10 > 10.0.1.20: ICMP echo reply\n10.0.1.20 > 10.20.1.10: ICMP echo request\n10.20.1.10 > 10.0.1.20: ICMP echo reply"
+    },
+    {
+     "h": "Route table của Transit Gateway",
+     "text": "10.0.0.0/16    vpn-attachment    propagated\n10.20.0.0/16   vpc-attachment    propagated"
+    },
+    {
+     "h": "Route table của subnet chứa EC2",
+     "text": "10.20.0.0/16   local\n0.0.0.0/0      nat-0abc"
+    }
+   ],
+   "a": [
+    "Thêm route 10.0.0.0/16 trỏ tới Transit Gateway vào route table của subnet",
+    "Mở ICMP inbound trong Security Group của EC2",
+    "Thêm static route 10.20.0.0/16 trên FortiGate",
+    "Tắt một trong hai tunnel để tránh asymmetric routing"
+   ],
+   "why": "EC2 đã nhận request và đã trả lời, nên VPN, Security Group và chiều đi đều ổn. Nhưng subnet không có route riêng cho 10.0.0.0/16, gói trả lời theo 0.0.0.0/0 sang NAT Gateway. BGP chỉ đưa route tới Transit Gateway, không tự điền vào route table của VPC."
+  },
+  {
+   "id": "ticket-aws-vpn-mtu",
+   "title": "Ping được, web qua VPN cứ quay mãi",
+   "story": "<p>Ứng dụng nội bộ vừa chuyển lên AWS. Từ trụ sở ping được server, mở port 443 được, nhưng trang chỉ hiện trắng rồi quay mãi.</p>\n",
+   "clues": [
+    {
+     "h": "Thử từ máy người dùng",
+     "text": "ping 10.20.1.10                 Reply: time=34ms\nping -f -l 1418 10.20.1.10      Reply: time=35ms\nping -f -l 1419 10.20.1.10      Request timed out."
+    },
+    {
+     "h": "Bắt gói trên server",
+     "text": "10.0.1.20:51514 > 10.20.1.10:443  SYN      mss 1460\n10.20.1.10:443 > 10.0.1.20:51514  SYN-ACK  mss 1460\n10.0.1.20:51514 > 10.20.1.10:443  ACK\n10.20.1.10:443 > 10.0.1.20:51514  len 1460\n10.20.1.10:443 > 10.0.1.20:51514  len 1460  retransmission\n10.20.1.10:443 > 10.0.1.20:51514  len 1460  retransmission"
+    },
+    {
+     "h": "Trạng thái VPN",
+     "text": "aws-t1  up   BGP Established\naws-t2  up   BGP Established"
+    }
+   ],
+   "a": [
+    "Đặt MSS clamping 1406 trên thiết bị VPN ở trụ sở",
+    "Tăng MTU của máy người dùng lên 9000",
+    "Mở thêm port 80 trong Security Group",
+    "Nâng băng thông Internet của trụ sở"
+   ],
+   "why": "Gói lớn nhất qua được là 1418 + 28 = 1446 byte, nhưng server gửi 1460 byte data, tức gói 1500 byte, rồi phải gửi lại mãi. VPN của AWS không hỗ trợ Path MTU Discovery. Đặt MSS 1406 (1446 trừ 40) thì mọi gói TCP đều vừa."
+  },
+  {
+   "id": "ticket-cham-do-server",
+   "title": "\"Mạng chậm\" mỗi sáng thứ Hai",
+   "story": "<p>Phòng kinh doanh báo phần mềm bán hàng chậm vào sáng thứ Hai. Họ đề nghị mua thêm băng thông.</p>\n",
+   "clues": [
+    {
+     "h": "Đo bằng curl từ máy người dùng",
+     "text": "dns 0.004  tcp 0.011  tls 0.032  first 6.870  total 6.910"
+    },
+    {
+     "h": "Băng thông cổng uplink lúc đó",
+     "text": "in  180 Mbps / 1 Gbps     out  95 Mbps / 1 Gbps\nCRC 0   output drops 0"
+    },
+    {
+     "h": "Capture tới server bán hàng",
+     "text": "SYN -> SYN-ACK              7 ms\ngửi request -> byte đầu     6838 ms\nretransmission              0"
+    }
+   ],
+   "a": [
+    "Chuyển số đo cho đội ứng dụng để xem server và database",
+    "Nâng uplink lên 10 Gbps",
+    "Bật QoS ưu tiên phần mềm bán hàng",
+    "Đổi DNS của phòng kinh doanh"
+   ],
+   "why": "Mạng chỉ mất 7 ms cho một vòng, không mất gói, uplink dùng chưa tới 20%. Từ lúc gửi request tới byte đầu tiên mất gần 7 giây, đó là thời gian server xử lý. Mua thêm băng thông không giúp gì."
   }
  ],
  "interview": [

@@ -71,6 +71,20 @@ test('802.1X dừng đúng chốt', () => {
   eq(at({ eap: 'tls' }), 'Danh tính'); eq(at({ eap: 'tls', cert: true, pass: false }), '20'); eq(at({ override: false }), 'Áp VLAN'); eq(at({ group: 'vendor' }), 'DHCP');
 });
 
+test('VPC: gói dừng đúng chốt', () => {
+  const at = x => { const r = Net.vpc({ ...LABS.vpc.init(), ...x }); return r.ok ? 'OK' : r.steps.at(-1).name; };
+  eq(at({}), 'OK'); eq(at({ rt: 'none' }), 'Route table'); eq(at({ pub: false }), 'Cửa ra Internet'); eq(at({ pub: false, rt: 'nat' }), 'OK');
+  eq(at({ rt: 'nat', natrt: 'none' }), 'Cửa ra Internet'); eq(at({ niEph: false }), 'NACL chiều về'); eq(at({ sgi: false, ni443: false, noEph: false }), 'OK'); // SG stateful, chiều ra không cần rule vào
+  eq(at({ dir: 'in' }), 'OK'); eq(at({ dir: 'in', sgo: false, no443: false, niEph: false }), 'OK'); eq(at({ dir: 'in', noEph: false }), 'NACL chiều về');
+  eq(at({ dir: 'in', rt: 'nat' }), 'Route chiều về'); eq(at({ dir: 'in', pub: false }), 'Public IP');
+});
+
+test('MTU: ping, PMTUD và MSS', () => {
+  const run = x => { const r = Net.mtu({ ...LABS.mtu.init(), ...x }); return [r.pingOk, r.how, r.pkt].join(); };
+  eq(run({}), 'false,hole,1500'); eq(run({ size: '1418' }), 'true,hole,1500'); eq(run({ size: '1419' }), 'false,hole,1500');
+  eq(run({ icmp: true }), 'false,pmtud,1500'); eq(run({ mss: '1406' }), 'false,fit,1446'); eq(run({ mss: '1407' }), 'false,hole,1447'); eq(run({ mss: '9000' }), 'false,hole,1500');
+});
+
 test('FortiManager: trạng thái sau từng thao tác', () => {
   const run = (auto, ...acts) => { const s = { ...LABS.fmg.init(), auto }; acts.forEach(a => Net.fmgDo(s, a)); const r = Net.fmg(s); return [r.config, r.device, r.pack, s.fgt.pol.length].join(); };
   const none = 'Không có gì chờ';
@@ -125,6 +139,9 @@ const SOLVE = {
   'sdwan.c': s => { s.thr = '0'; }, 'sdwan.d': s => { s.mode = 'max'; s.sla.lat = '50'; },
   'radius.a': s => { s.nad = '10.0.0.11'; }, 'radius.b': s => { s.override = true; },
   'radius.c': s => { s.eap = 'tls'; s.cert = true; }, 'radius.d': s => { s.v30 = true; },
+  'vpc.a': s => { s.rt = 'igw'; }, 'vpc.b': s => { s.rt = 'nat'; s.natrt = 'igw'; },
+  'vpc.c': s => { s.niEph = true; }, 'vpc.d': s => { s.sgi = s.noEph = true; },
+  'mtu.a': s => { s.size = '1418'; }, 'mtu.b': s => { s.icmp = true; }, 'mtu.c': s => { s.mss = '1406'; },
   'fmg.a': s => { Net.fmgDo(s, 'dns'); Net.fmgDo(s, 'dev'); },
   'fmg.b': s => ['import', 'pol', 'all'].forEach(a => Net.fmgDo(s, a)),
   'fmg.c': s => ['retrieve', 'import'].forEach(a => Net.fmgDo(s, a)),

@@ -965,5 +965,179 @@ const FIGURES = {
     ] },
   ],
 },
+
+'aws-vpc': {
+  title: 'VPC: public subnet, private subnet và hai cửa ra', h: 470,
+  zones: [{ x: 8, y: 205, w: 424, h: 122, t: 'Public subnet 10.0.1.0/24' }, { x: 8, y: 342, w: 424, h: 122, t: 'Private subnet 10.0.2.0/24' }],
+  nodes: {
+    net: { x: 220, y: 40, i: 'web', t: 'Internet', sub: '198.51.100.10', k: 'cloud', info: 'Máy ngoài Internet. Nó chỉ thấy public IP, không thấy IP 10.x trong VPC.' },
+    igw: { x: 220, y: 150, i: 'router', t: 'Internet Gateway', w: 156, info: 'Cửa ra Internet của VPC. Nó đổi một-một giữa IP private và public IP của từng EC2. Không tính phí giờ, chỉ tính phí dữ liệu ra.' },
+    web: { x: 340, y: 262, i: 'server', t: 'EC2 web', sub: 'có public IP', w: 136, info: 'Máy ở public subnet, IP private 10.0.1.10. Bản thân hệ điều hành chỉ thấy IP private.' },
+    nat: { x: 96, y: 262, i: 'router', t: 'NAT Gateway', sub: 'có Elastic IP', w: 120, info: 'Cho máy ở private subnet đi ra Internet. Tính phí theo giờ và theo GB, và nằm trong một AZ (loại zonal).' },
+    app: { x: 96, y: 399, i: 'db', t: 'EC2 database', sub: '10.0.2.20', w: 120, info: 'Máy ở private subnet, không có public IP. Route 0.0.0.0/0 của subnet trỏ tới NAT Gateway.' },
+  },
+  links: { a: { a: 'net', b: 'igw' }, b: { a: 'igw', b: 'web' }, c: { a: 'igw', b: 'nat' }, d: { a: 'nat', b: 'app' } },
+  views: [
+    { t: 'Public subnet', steps: [
+      { t: 'EC2 web gửi gói ra ngoài. Route table của subnet có <b>0.0.0.0/0 → Internet Gateway</b>. Chính dòng này làm subnet thành public, không phải cái tên.', flows: [{ path: 'web igw', t: 'nguồn 10.0.1.10', kind: 'probe' }], hot: ['igw'] },
+      { t: 'Internet Gateway đổi nguồn từ IP private sang public IP của đúng EC2 đó, rồi gửi đi. Chiều về đổi ngược lại.', flows: [{ path: 'web igw net', back: true, t: 'HTTPS', kind: 'ok' }] },
+      { t: 'Khách ngoài cũng gọi vào được public IP này, nếu Security Group và NACL cho phép.', flows: [{ path: 'net igw web', t: 'khách vào', kind: 'ok' }] },
+    ] },
+    { t: 'Private subnet', steps: [
+      { t: 'Database cần tải bản vá. Subnet của nó có <b>0.0.0.0/0 → NAT Gateway</b>. NAT Gateway nằm ở public subnet nên ra được Internet.', flows: [{ path: 'app nat igw net', back: true, t: 'tải bản vá', kind: 'ok' }] },
+      { t: 'Người ngoài gọi tới Elastic IP của NAT Gateway thì không có kết nối nào để khớp, gói bị bỏ. NAT Gateway chỉ cho chiều từ trong ra.', flows: [{ path: 'net igw nat', t: 'gọi vào', kind: 'bad' }], hot: ['nat'] },
+    ] },
+    { t: 'Lỗi: thiếu public IP', steps: [
+      { t: 'EC2 nằm ở public subnet, route đúng, nhưng lúc tạo không gắn public IP.', sub: { web: 'chỉ có 10.0.1.10' }, hot: ['web'] },
+      { t: 'Gói tới Internet Gateway mà không có public IP để đổi sang nên bị bỏ. Nhìn route table thì mọi thứ vẫn đúng.', sub: { web: 'chỉ có 10.0.1.10' }, flows: [{ path: 'web igw', t: 'không ra được', kind: 'bad' }], hot: ['igw'] },
+      { t: 'Sửa: gắn <b>Elastic IP</b> cho EC2. Nếu nó không cần ai gọi vào, chuyển sang private subnet và đi qua NAT Gateway thì hợp hơn.', flows: [{ path: 'web igw net', back: true, t: 'HTTPS', kind: 'ok' }] },
+    ] },
+    { t: 'Lỗi: hỏng AZ của NAT', steps: [
+      { t: 'NAT Gateway loại zonal nằm trong một AZ. AZ đó hỏng thì NAT Gateway chết theo.', off: ['nat'], hot: ['app'] },
+      { t: 'Mọi private subnet đang trỏ vào nó mất đường ra, <b>kể cả subnet ở AZ khác còn sống</b>. Vì vậy AWS khuyên mỗi AZ một NAT Gateway, subnet nào dùng cái cùng AZ.', off: ['nat'], flows: [{ path: 'app nat', t: 'mất đường ra', kind: 'bad' }] },
+    ] },
+  ],
+},
+
+'aws-sg-nacl': {
+  title: 'Gói đi và gói về qua NACL, Security Group', h: 440,
+  nodes: {
+    cli: { x: 220, y: 40, i: 'laptop', t: 'Khách', sub: '203.0.113.50:51000', w: 150, info: 'Khách mở web. Port nguồn 51000 do máy khách tự chọn, nên gói trả lời sẽ có port đích 51000.' },
+    nacl: { x: 220, y: 160, i: 'doc', t: 'Network ACL', sub: 'stateless, theo subnet', w: 170, info: 'Gắn vào subnet. Có cả allow và deny, xét theo số thứ tự từ nhỏ tới lớn, dừng ở dòng đầu khớp. Không nhớ kết nối.' },
+    sg: { x: 220, y: 280, i: 'key', t: 'Security Group', sub: 'stateful, theo máy', w: 160, info: 'Gắn vào card mạng của EC2. Chỉ có rule allow, mọi rule được gộp lại. Nhớ kết nối nên chiều về tự qua.' },
+    ec2: { x: 220, y: 400, i: 'server', t: 'EC2 web', sub: '10.0.1.10:443', w: 130, info: 'Web server nghe port 443.' },
+  },
+  links: { a: { a: 'cli', b: 'nacl' }, b: { a: 'nacl', b: 'sg' }, c: { a: 'sg', b: 'ec2' } },
+  views: [
+    { t: 'Cấu hình đúng', steps: [
+      { t: 'Khách gửi gói tới port <b>443</b>. NACL có inbound 443 nên cho qua. Security Group có inbound 443 nên cho qua và nhớ kết nối này.', flows: [{ path: 'cli nacl sg ec2', t: 'đến :443', kind: 'ok' }] },
+      { t: 'Web trả lời tới port <b>51000</b> của khách. Security Group nhớ kết nối nên cho ra, không cần rule. NACL không nhớ, phải có outbound 1024-65535.', flows: [{ path: 'ec2 sg nacl cli', t: 'đến :51000', kind: 'ok' }] },
+    ] },
+    { t: 'Lỗi: NACL quên chiều về', steps: [
+      { t: 'NACL riêng chỉ mở 443 cả hai chiều. Gói của khách vào tới web bình thường.', flows: [{ path: 'cli nacl sg ec2', t: 'đến :443', kind: 'ok' }] },
+      { t: 'Gói trả lời có port đích 51000, không khớp outbound 443, rơi vào dòng * và bị chặn. Khách thấy timeout, dù bắt gói trên web vẫn thấy SYN tới.', flows: [{ path: 'ec2 sg nacl', t: 'đến :51000', kind: 'bad' }], hot: ['nacl'] },
+      { t: 'Flow log ghi hai dòng: chiều vào <b>ACCEPT</b>, chiều ra <b>REJECT</b>. Thấy cặp này thì nghĩ ngay tới NACL, vì Security Group không chặn gói trả lời.', hot: ['nacl'], flows: [{ path: 'ec2 sg nacl', t: 'REJECT', kind: 'bad' }] },
+    ] },
+    { t: 'Lỗi: SG chưa mở', steps: [
+      { t: 'Security Group mới tạo không có rule inbound nào, nghĩa là chặn hết chiều vào. Khách chỉ thấy timeout, không có thông báo từ chối.', flows: [{ path: 'cli nacl sg', t: 'đến :443', kind: 'bad' }], hot: ['sg'] },
+      { t: 'Flow log chỉ có một dòng chiều vào <b>REJECT</b>. Thêm inbound 443 là đủ, không cần rule chiều ra cho gói trả lời.', flows: [{ path: 'cli nacl sg ec2', back: true, t: 'đã mở 443', kind: 'ok' }] },
+    ] },
+    { t: 'Chặn một IP', steps: [
+      { t: 'IP 203.0.113.50 quét web liên tục. Security Group không có deny nên không chặn riêng một IP được khi đang mở cho mọi người.', flows: [{ path: 'cli nacl sg ec2', t: 'quét web', kind: 'bad' }], hot: ['sg'] },
+      { t: 'Thêm vào NACL dòng <b>deny 203.0.113.50/32</b> có số nhỏ hơn dòng allow. NACL dừng ở dòng đầu khớp nên đặt sau thì vô tác dụng.', flows: [{ path: 'cli nacl', t: 'deny', kind: 'bad' }], hot: ['nacl'] },
+    ] },
+  ],
+},
+
+'aws-hybrid-vpn': {
+  title: 'Nối trụ sở với AWS bằng hai tunnel', h: 270,
+  nodes: {
+    fw: { x: 90, y: 60, i: 'fw', t: 'FortiGate', sub: 'trụ sở, AS 65010', k: 'fw', w: 130, info: 'Customer gateway device, tức đầu VPN phía mình. Phải dựng cả hai tunnel.' },
+    tgw: { x: 350, y: 60, i: 'router', t: 'Transit Gateway', sub: 'AWS, AS 64512', w: 136, info: 'Đầu VPN phía AWS. Nếu chỉ có một VPC thì có thể dùng virtual private gateway thay chỗ này.' },
+    pc: { x: 90, y: 220, i: 'pc', t: 'PC trụ sở', sub: '10.0.1.20', info: 'Máy ở trụ sở, cần vào EC2.' },
+    ec2: { x: 350, y: 220, i: 'server', t: 'EC2', sub: '10.20.1.10', info: 'Máy trong VPC 10.20.0.0/16. Route table của subnet phải có đường về 10.0.0.0/16 qua Transit Gateway.' },
+  },
+  links: { lan: { a: 'pc', b: 'fw' }, t1: { a: 'fw', b: 'tgw', over: true, bend: -16, t: 'tunnel 1', dy: -12 }, t2: { a: 'fw', b: 'tgw', over: true, bend: 16, t: 'tunnel 2', dy: 14 }, vpc: { a: 'tgw', b: 'ec2', t: 'VPC attachment', dx: -58 } },
+  views: [
+    { t: 'Bình thường', steps: [
+      { t: 'BGP chạy trên cả hai tunnel. FortiGate học 10.20.0.0/16, AWS học 10.0.0.0/16. Gói từ trụ sở vào tunnel 1 tới EC2.', flows: [{ path: 'pc fw t1:tgw ec2', t: 'tới EC2', kind: 'ok' }] },
+      { t: 'AWS tự chọn tunnel cho chiều về, có thể là <b>tunnel 2</b>. Firewall của mình phải chấp nhận gói đi một tunnel, về tunnel kia.', flows: [{ path: 'pc fw t1:tgw ec2', t: 'đi', kind: 'ok' }, { path: 'ec2 tgw t2:fw pc', t: 'về', kind: 'probe' }] },
+    ] },
+    { t: 'Một tunnel mất', steps: [
+      { t: 'AWS bảo trì một đầu tunnel, tunnel 1 xuống. Đây là chuyện bình thường, không phải sự cố hiếm.', off: ['t1'], hot: ['fw'] },
+      { t: 'Đã dựng đủ hai tunnel thì BGP bỏ route qua tunnel 1, traffic sang tunnel 2.', off: ['t1'], flows: [{ path: 'pc fw t2:tgw ec2', back: true, t: 'qua tunnel 2', kind: 'ok' }] },
+      { t: 'Chỉ dựng một tunnel cho nhanh thì lúc này mất kết nối hoàn toàn.', off: ['t1', 't2'], flows: [{ path: 'pc fw', t: 'hết đường', kind: 'bad' }], hot: ['fw'] },
+    ] },
+    { t: 'Lỗi: thiếu route về', steps: [
+      { t: 'VPN up, BGP up. Gói từ trụ sở tới được EC2.', flows: [{ path: 'pc fw t1:tgw ec2', t: 'tới EC2', kind: 'ok' }] },
+      { t: 'EC2 trả lời, nhưng route table của subnet không có dòng 10.0.0.0/16. Gói không vào được Transit Gateway và mất.', flows: [{ path: 'ec2 tgw', t: 'không có route', kind: 'bad' }], hot: ['ec2'] },
+      { t: 'Sửa: thêm <b>10.0.0.0/16 → Transit Gateway</b> vào route table của subnet. BGP chỉ đưa route tới Transit Gateway, không tự điền vào VPC.', flows: [{ path: 'ec2 tgw t1:fw pc', t: 'trả lời', kind: 'ok' }] },
+    ] },
+  ],
+},
+
+'aws-inspection': {
+  title: 'Firewall tập trung sau Transit Gateway', h: 360,
+  zones: [{ x: 8, y: 246, w: 424, h: 108, t: 'VPC firewall' }],
+  nodes: {
+    a: { x: 76, y: 50, i: 'cloud', t: 'VPC A', sub: '10.20.0.0/16', k: 'cloud', info: 'VPC ứng dụng. Mọi traffic ra khỏi VPC đều trỏ về Transit Gateway.' },
+    b: { x: 364, y: 50, i: 'cloud', t: 'VPC B', sub: '10.30.0.0/16', k: 'cloud', info: 'VPC dữ liệu. Muốn tới đây phải qua firewall.' },
+    tgw: { x: 220, y: 160, i: 'router', t: 'Transit Gateway', w: 144, info: 'Nối các VPC. Route table của nó đẩy traffic giữa VPC A và B vào VPC firewall trước.' },
+    fa: { x: 100, y: 290, i: 'fw', t: 'Firewall 1', sub: 'AZ a', k: 'fw', info: 'Firewall chạy trên EC2. Phải tắt source/destination check thì mới chuyển tiếp được gói không phải của nó.' },
+    fb: { x: 280, y: 290, i: 'fw', t: 'Firewall 2', sub: 'AZ b', k: 'fw', info: 'Firewall ở AZ khác, không chia sẻ session với firewall 1 trong ví dụ này.' },
+  },
+  links: { la: { a: 'a', b: 'tgw' }, lb: { a: 'b', b: 'tgw' }, l1: { a: 'tgw', b: 'fa' }, l2: { a: 'tgw', b: 'fb' } },
+  views: [
+    { t: 'Chiều đi', steps: [
+      { t: 'VPC A gọi VPC B. Transit Gateway không chuyển thẳng mà đẩy sang VPC firewall.', flows: [{ path: 'a tgw fa', t: 'SYN', kind: 'probe' }], hot: ['fa'] },
+      { t: 'Firewall 1 cho phép, ghi session, trả gói về Transit Gateway để đi tiếp tới VPC B.', flows: [{ path: 'fa tgw b', t: 'SYN', kind: 'ok' }] },
+    ] },
+    { t: 'Lỗi: về nhầm firewall', steps: [
+      { t: 'VPC B trả lời từ một máy ở AZ b. Mặc định Transit Gateway ưu tiên giữ traffic trong cùng AZ, nên gói về rơi vào firewall 2.', flows: [{ path: 'b tgw fb', t: 'SYN-ACK', kind: 'probe' }], hot: ['fb'] },
+      { t: 'Firewall 2 chưa từng thấy SYN nên bỏ gói. Lúc được lúc không, tuỳ máy nằm ở AZ nào, nên rất khó đoán.', sub: { fb: 'không có session' }, flows: [{ path: 'tgw fb', t: 'drop', kind: 'bad' }], hot: ['fb'] },
+    ] },
+    { t: 'Bật appliance mode', steps: [
+      { t: 'Bật <b>appliance mode</b> trên attachment của VPC firewall. Transit Gateway giữ cả hai chiều của một flow vào cùng một firewall.', flows: [{ path: 'b tgw fa', t: 'SYN-ACK', kind: 'ok' }], hot: ['tgw'] },
+      { t: 'Firewall 1 có session nên cho qua, kết nối thành công. Nhớ bật ở attachment của VPC firewall, không phải ở VPC A hay B.', flows: [{ path: 'fa tgw a', t: 'SYN-ACK', kind: 'ok' }] },
+    ] },
+  ],
+},
+
+'ts-khoanh-vung': {
+  title: 'Khoanh vùng: mỗi phép thử loại bớt một nửa', h: 270,
+  nodes: {
+    pc: { x: 60, y: 60, i: 'pc', t: 'PC', sub: '10.0.1.20', w: 100, info: 'Nơi bắt đầu thử. Luôn thử từ đúng máy đang bị lỗi trước.' },
+    sw: { x: 220, y: 60, i: 'l3', t: 'Gateway', sub: '10.0.1.1', w: 100, info: 'Gateway của VLAN. Ping được nó nghĩa là dây, VLAN và IP của máy đều ổn.' },
+    fw: { x: 380, y: 60, i: 'fw', t: 'Firewall', sub: 'policy + NAT', k: 'fw', w: 100, info: 'Có thể cho ping mà chặn port, hoặc ngược lại.' },
+    dns: { x: 60, y: 220, i: 'db', t: 'DNS', sub: '10.0.0.53', w: 100, info: 'Đổi tên thành IP. Hỏng DNS thì người dùng nói "mất mạng", dù mạng vẫn thông.' },
+    srv: { x: 380, y: 220, i: 'server', t: 'Web', sub: '10.0.20.7:443', w: 106, info: 'Server đích. Cổng 443 đóng thì nó trả RST, khác với bị firewall bỏ gói.' },
+  },
+  links: { a: { a: 'pc', b: 'sw' }, b: { a: 'sw', b: 'fw' }, c: { a: 'fw', b: 'srv' }, d: { a: 'sw', b: 'dns' } },
+  views: [
+    { t: 'Ba phép thử', steps: [
+      { t: 'Thử 1: <b>ping gateway</b>. Được thì bỏ qua dây, VLAN, IP của máy. Không được thì chỉ tìm trong đoạn này.', flows: [{ path: 'pc sw', back: true, t: 'ping', kind: 'ok' }] },
+      { t: 'Thử 2: <b>hỏi DNS</b> bằng nslookup. Ra đúng IP thì bỏ qua DNS.', flows: [{ path: 'pc sw dns', back: true, t: 'nslookup', kind: 'ok' }] },
+      { t: 'Thử 3: <b>mở đúng port</b> tới đích. Ping server chưa đủ, vì firewall có thể cho ping mà chặn 443.', flows: [{ path: 'pc sw fw srv', back: true, t: 'TCP 443', kind: 'ok' }] },
+    ] },
+    { t: 'Không ai trả lời', steps: [
+      { t: 'Mở port 443 thì chờ mãi rồi <b>timeout</b>. Gói bị bỏ im lặng ở đâu đó: firewall chặn, sai route, hoặc mất chiều về.', flows: [{ path: 'pc sw fw', t: 'SYN', kind: 'bad' }], hot: ['fw'] },
+      { t: 'Bắt gói ở firewall, hai phía. Thấy SYN vào mà không thấy ra: lỗi ở chính firewall. Thấy ra mà không có trả lời: lỗi ở phía sau nó.', hot: ['fw'], flows: [{ path: 'pc sw fw', t: 'SYN', kind: 'probe' }] },
+    ] },
+    { t: 'Bị từ chối ngay', steps: [
+      { t: 'Mở port 443 thì báo lỗi <b>ngay lập tức</b>. Server trả RST: đường đi hai chiều đều thông, nhưng không có dịch vụ nào nghe port đó.', flows: [{ path: 'srv fw sw pc', t: 'RST', kind: 'bad' }], hot: ['srv'] },
+      { t: 'Chuyển cho đội server kèm bằng chứng. Nhớ ngoại lệ: firewall cũng có thể được đặt để trả RST thay server, nên vẫn cần xem log policy.', hot: ['srv', 'fw'] },
+    ] },
+    { t: 'DNS hỏng', steps: [
+      { t: 'Người dùng báo mất mạng. Mở web bằng tên thì lỗi, hỏi DNS không ai trả lời.', off: ['dns'], flows: [{ path: 'pc sw', t: 'nslookup', kind: 'bad' }] },
+      { t: 'Mở port 443 tới IP 10.0.20.7 vẫn được. Vậy mạng thông, chỉ DNS hỏng. Một phép thử này tiết kiệm cả buổi tìm trong routing.', off: ['dns'], flows: [{ path: 'pc sw fw srv', back: true, t: 'TCP 443 theo IP', kind: 'ok' }] },
+    ] },
+  ],
+},
+
+'ts-mtu': {
+  title: 'Ping được, web treo: lỗ đen MTU', h: 270,
+  nodes: {
+    pc: { x: 66, y: 60, i: 'pc', t: 'PC', sub: 'MTU 1500', w: 100, info: 'Trong gói SYN, PC nói với server: gửi cho tôi tối đa 1460 byte data mỗi gói (MSS).' },
+    fa: { x: 66, y: 220, i: 'fw', t: 'Firewall A', sub: 'đầu VPN', k: 'fw', w: 116, info: 'Đầu VPN phía người dùng. Chỉnh MSS ở đây hoặc ở đầu kia đều được.' },
+    fb: { x: 370, y: 220, i: 'fw', t: 'Firewall B', sub: 'đầu VPN', k: 'fw', w: 116, info: 'Đầu VPN phía server. Gói lớn từ server tới đây thì không chui vừa tunnel.' },
+    srv: { x: 370, y: 60, i: 'server', t: 'Web server', sub: 'MTU 1500', info: 'Gửi trang web bằng các gói đầy 1500 byte, có đánh dấu DF (không được cắt nhỏ).' },
+  },
+  links: { a: { a: 'pc', b: 'fa' }, v: { a: 'fa', b: 'fb', over: true, t: 'VPN, MTU 1446', dy: 20 }, b: { a: 'fb', b: 'srv' } },
+  views: [
+    { t: 'Vì sao treo', steps: [
+      { t: 'Ping và bắt tay TCP đều dùng gói nhỏ nên qua hết. Người dùng thấy "kết nối được".', flows: [{ path: 'pc fa v:fb srv', back: true, t: 'gói nhỏ', kind: 'ok' }] },
+      { t: 'Server gửi trang web bằng gói 1500 byte, có DF. Tunnel chỉ chở được 1446 nên firewall B phải bỏ gói.', flows: [{ path: 'srv fb', t: '1500 byte, DF', kind: 'bad' }], hot: ['fb'] },
+      { t: 'Đúng ra server phải nhận được ICMP báo gói quá lớn. Nếu ICMP bị chặn, server không biết gì, cứ gửi lại gói cũ. Trang quay mãi.', flows: [{ path: 'srv fb', t: 'gửi lại', kind: 'bad' }], hot: ['srv', 'fb'] },
+    ] },
+    { t: 'Sửa bằng ICMP', steps: [
+      { t: 'Cho <b>ICMP type 3 code 4</b> đi qua. Firewall B báo về: MTU ở đây là 1446.', flows: [{ path: 'fb srv', t: 'ICMP: 1446', kind: 'probe' }] },
+      { t: 'Server tự gửi gói nhỏ lại và trang tải được. Đây là cách đúng gốc, gọi là Path MTU Discovery.', flows: [{ path: 'srv fb v:fa pc', t: '1446 byte', kind: 'ok' }] },
+    ] },
+    { t: 'Sửa bằng MSS', steps: [
+      { t: 'Không mở được ICMP thì chỉnh ở firewall: khi SYN đi qua, sửa MSS từ 1460 xuống <b>1406</b> (1446 trừ 40 byte header).', flows: [{ path: 'pc fa v:fb srv', t: 'SYN, MSS 1406', kind: 'probe' }], hot: ['fa'] },
+      { t: 'Server tưởng PC chỉ nhận 1406 byte data nên mọi gói đều vừa tunnel. Chỉ có tác dụng với TCP, không giúp được UDP.', flows: [{ path: 'srv fb v:fa pc', t: '1446 byte', kind: 'ok' }] },
+    ] },
+  ],
+},
 };
 if (typeof module !== 'undefined') module.exports = FIGURES;

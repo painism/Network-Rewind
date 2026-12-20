@@ -26,6 +26,8 @@ const rows = (list, items, draw, what, say) => items.map((r, i) => `<div class="
 const group = (id, title, note, html) => `<details class="grp" data-g="${id}"><summary><b>${title}</b> <span>${note}</span></summary>${html}</details>`;
 const stepsHtml = steps => `<ol class="steps">${steps.map(x =>
   `<li class="${x.ok ? 'ok' : 'bad'}"><b>${x.ok ? 'Qua' : 'Dừng'}${x.name ? ': ' + esc(x.name) : ''}</b> ${esc(x.t)}${x.dbg ? `<code>${esc(x.dbg)}</code>` : ''}</li>`).join('')}</ol>`;
+// Dãy chốt kiểm tra: [tên, câu hỏi], stop là vị trí dừng (lớn hơn số chốt nghĩa là qua hết)
+const gates = (G, stop) => `<ol class="gates">${G.map(([n, q], i) => { const st = i < stop ? 'ok' : i === stop ? 'bad' : ''; return `<li class="${st}"><b>${n}</b><span>${q}</span><em>${st === 'ok' ? 'Qua' : st ? 'Dừng' : 'Chưa tới'}</em></li>`; }).join('')}</ol>`;
 const verdict = (ok, t) => `<p class="verdict ${ok ? 'ok' : 'bad'}">${t}</p>`;
 
 // ---------- Routing: gắn kết quả parse vào từng route ----------
@@ -436,7 +438,7 @@ radius: {
     const r = Net.radius(s), stop = r.ok ? 9 : r.steps.length - 1;
     const G = [['Tới RADIUS', 'server có nhận ra controller?', 'srv'], ['Shared secret', 'hai bên cùng khoá?', 'wlc'], ['Cert của server', 'laptop có tin server?', 'cli'], ['Danh tính', 'ai đang đăng nhập?', 'cli'], ['Áp VLAN', 'vào đúng mạng chưa?', 'wlc'], ['DHCP', 'có nhận được IP?', 'sw']];
     return `<div class="hops"><span>Laptop</span><i></i><span>AP và controller</span><i class="${stop < 2 ? 'cut' : ''}"></i><span>RADIUS (ISE, ClearPass)</span></div>
-<ol class="gates">${G.map(([n, q], i) => { const st = i < stop ? 'ok' : i === stop ? 'bad' : ''; return `<li class="${st}"><b>${n}</b><span>${q}</span><em>${st === 'ok' ? 'Qua' : st ? 'Dừng' : 'Chưa tới'}</em></li>`; }).join('')}</ol>
+${gates(G, stop)}
 <div class="why-box">${verdict(r.ok, r.ok ? `Vào được Wi-Fi, đúng VLAN ${r.vlan}.` : `Dừng ở chốt ${G[stop][0]}. ${esc(r.steps[stop].t)}`)}${r.ok ? '' : `<button data-a="goto" data-g="${G[stop][2]}">Mở phần cấu hình liên quan</button>`}</div>`;
   },
   form: s => group('wlc', 'Wireless controller', 'thiết bị gửi request tới RADIUS', `<div class="fields">${inp('IP controller dùng để gửi request', 'nas', s.nas)}${inp('Shared secret (giả lập)', 'sec', s.sec, 'autocomplete="off"')}${chk('Allow AAA Override (nhận VLAN từ RADIUS)', 'override', s.override)}</div>`)
@@ -461,6 +463,73 @@ radius: {
       do: ['Nhớ lại: 169.254 nghĩa là không có DHCP trả lời.', 'Tìm chỗ VLAN 30 bị chặn.'],
       learn: 'Đăng nhập thành công mà không có IP thì thường là lỗi VLAN trên switch, không phải lỗi RADIUS.', hint: 'Cho VLAN 30 qua trunk trên switch.',
       open: ['sw'], set: s => { s.group = 'vendor'; }, ok: s => s.group === 'vendor' && Net.radius(s).ok },
+  ],
+},
+
+vpc: {
+  title: 'EC2 ra vào Internet', intro: 'Một EC2 nằm trong một subnet của VPC. Gói đi và gói về phải qua từng chốt, dừng ở đâu thì sửa ở đó.',
+  init: () => ({ dir: 'out', pub: true, rt: 'igw', natrt: 'igw', sgo: true, sgi: true, no443: true, niEph: true, ni443: true, noEph: true }),
+  top: s => {
+    const r = Net.vpc(s), n = r.steps.length, out = s.dir === 'out', stop = r.ok ? 9 : n - 1;
+    const G = out ? [['SG chiều ra', 'EC2 được mở kết nối?'], ['NACL chiều ra', 'subnet cho ra 443?'], ['Route table', '0.0.0.0/0 đi đâu?'], ['Cửa ra Internet', 'có public IP để đổi sang?'], ['NACL chiều về', 'gói trả lời vào được?'], ['SG chiều về', 'có nhớ kết nối?']]
+      : [['Public IP', 'khách gọi tới đâu?'], ['NACL chiều vào', 'subnet cho vào 443?'], ['SG chiều vào', 'EC2 cho vào 443?'], ['SG chiều về', 'có nhớ kết nối?'], ['NACL chiều về', 'gói trả lời ra được?'], ['Route chiều về', 'về đúng cửa cũ?']];
+    const hop = ['EC2', s.rt === 'nat' && out ? 'NAT Gateway' : 'Internet Gateway', 'Internet'];
+    return `<div class="hops"><span>${out ? hop[0] : 'Khách ngoài'}</span><i></i><span>${hop[1]}</span><i class="${r.ok ? '' : 'cut'}"></i><span>${out ? hop[2] : 'EC2 chạy web'}</span></div>
+${gates(G, stop)}
+<div class="why-box">${verdict(r.ok, r.ok ? (out ? 'EC2 ra được Internet, gói trả lời về tới nơi.' : 'Khách mở được web, gói trả lời về tới nơi.') : `Dừng ở chốt ${G[stop][0]}. ${esc(r.steps[stop].t)}`)}${r.ok ? '' : `<button data-a="goto" data-g="${r.steps[stop].g}">Mở phần cấu hình liên quan</button>`}</div>`;
+  },
+  form: s => group('ec2', 'EC2', 'chiều thử và public IP', `<div class="fields">${sel('Thử chiều nào', 'dir', s.dir, [['out', 'EC2 ra Internet (443)'], ['in', 'Khách ngoài vào EC2 (443)']])}${chk('Gắn public IP hoặc Elastic IP', 'pub', s.pub)}</div>`)
+    + group('rt', 'Route table của subnet', 'ngoài route local còn gì', `<div class="fields">${sel('0.0.0.0/0 trỏ tới', 'rt', s.rt, [['none', 'Chưa có route'], ['igw', 'Internet Gateway'], ['nat', 'NAT Gateway']])}</div>`)
+    + group('nat', 'NAT Gateway', 'subnet chứa nó', `<div class="fields">${sel('Đặt ở subnet nào', 'natrt', s.natrt, [['igw', 'Public subnet (có route tới IGW)'], ['none', 'Private subnet (chỉ có route local)']])}</div>`)
+    + group('sg', 'Security Group', 'gắn vào EC2, chỉ có rule cho phép', `<div class="fields">${chk('Outbound: cho phép 443 ra 0.0.0.0/0', 'sgo', s.sgo)}${chk('Inbound: cho phép 443 từ 0.0.0.0/0', 'sgi', s.sgi)}</div>`)
+    + group('nacl', 'Network ACL', 'gắn vào subnet, xét cả hai chiều', `<div class="fields">${chk('Outbound: 443', 'no443', s.no443)}${chk('Outbound: 1024-65535', 'noEph', s.noEph)}${chk('Inbound: 443', 'ni443', s.ni443)}${chk('Inbound: 1024-65535', 'niEph', s.niEph)}</div><p class="note">Rule nào không tick thì rơi vào dòng * ở cuối, tức là bị chặn.</p>`),
+  out: s => `<details class="log"><summary><b>Xem chi tiết</b> <span>từng chốt gói đi qua</span></summary>${stepsHtml(Net.vpc(s).steps)}</details><p class="note">Lab chỉ xét IPv4 và TCP 443. NAT Gateway là loại zonal, NACL của subnet chứa nó coi như mở hết.</p>`,
+  tasks: [
+    { id: 'a', t: 'Cho EC2 mới ra được Internet.', story: 'Đồng nghiệp tạo VPC mới và một EC2 có public IP. Máy chạy nhưng không tải được bản cập nhật.',
+      do: ['Xem gói dừng ở chốt nào.', 'Thêm thứ còn thiếu để gói ra được Internet Gateway.'],
+      learn: 'Có public IP chưa đủ. Một subnet chỉ là public khi route table của nó có 0.0.0.0/0 trỏ tới Internet Gateway.', hint: 'Mở Route table của subnet, cho 0.0.0.0/0 trỏ tới Internet Gateway.',
+      open: ['rt'], set: s => { s.rt = 'none'; }, ok: s => s.dir === 'out' && s.pub && s.rt === 'igw' && Net.vpc(s).ok },
+    { id: 'b', t: 'Cho database tải bản vá mà không gắn public IP.', story: 'Database phải nằm ở private subnet, không ai ngoài Internet gọi vào được. Nhưng nó vẫn cần ra ngoài tải bản vá.',
+      do: ['Đổi đường ra của subnet sang NAT Gateway.', 'Kiểm tra chính NAT Gateway có ra được Internet không.'],
+      learn: 'NAT Gateway cho đi ra mà không cho ngoài mở kết nối vào. Nó phải nằm ở public subnet, không phải ở subnet của database.', hint: '0.0.0.0/0 trỏ tới NAT Gateway, và đặt NAT Gateway ở public subnet.',
+      open: ['rt', 'nat'], set: s => { s.pub = false; s.natrt = 'none'; }, ok: s => s.dir === 'out' && !s.pub && s.rt === 'nat' && Net.vpc(s).ok },
+    { id: 'c', t: 'Tìm chỗ chặn sau khi đội bảo mật siết NACL.', story: 'Đội bảo mật thay NACL mặc định bằng NACL riêng, chỉ cho 443. Từ lúc đó EC2 ra ngoài đều timeout, dù Security Group không đổi.',
+      do: ['Xem chiều đi có qua không, chiều về dừng ở đâu.', 'Thêm đúng một rule cho NACL, đừng đụng vào Security Group.'],
+      learn: 'NACL không nhớ kết nối. Cho chiều đi rồi vẫn phải cho gói trả lời vào port 1024-65535.', hint: 'Trong Network ACL, tick Inbound: 1024-65535.',
+      open: ['nacl'], set: s => { s.niEph = false; s.noEph = false; }, ok: s => s.dir === 'out' && s.no443 && s.niEph && !s.noEph && Net.vpc(s).ok },
+    { id: 'd', t: 'Mở web cho khách ngoài vào.', story: 'Web chạy tốt khi gọi từ trong VPC. Khách ngoài mở thì timeout.',
+      do: ['Thử theo chiều khách ngoài vào EC2.', 'Sửa từng chốt cho tới khi khách mở được web.'],
+      learn: 'Cùng một web server cần một rule ở Security Group, nhưng cần hai rule ở NACL: 443 đi vào và 1024-65535 đi ra.', hint: 'Security Group: cho 443 vào. Network ACL: cho 1024-65535 đi ra.',
+      open: ['sg', 'nacl'], set: s => { s.dir = 'in'; s.sgi = false; s.noEph = false; }, ok: s => s.dir === 'in' && Net.vpc(s).ok },
+  ],
+},
+
+mtu: {
+  title: 'Web treo qua VPN', intro: 'Chi nhánh vào web ở xa qua VPN. Ping được, cổng mở được, nhưng trang cứ quay mãi. Ba phép thử dưới đây cho biết vì sao.',
+  init: () => ({ path: 1446, size: 1472, icmp: false, mss: 0 }),
+  top: s => {
+    const r = Net.mtu(s), li = (ok, n, q, t) => `<li class="${ok ? 'ok' : 'bad'}"><b>${n}</b><span>${q}</span><em>${t}</em></li>`;
+    return `<div class="hops"><span>PC, MTU 1500</span><i></i><span>VPN, MTU chưa biết</span><i class="${r.big ? '' : 'cut'}"></i><span>Web server, MTU 1500</span></div>
+<ol class="gates">${li(r.pingOk, 'Ping có DF', `data ${esc(s.size)}, cả gói ${r.ping} byte`, r.pingOk ? 'Có trả lời' : s.icmp ? 'Báo cần cắt nhỏ' : 'Timeout')}${li(true, 'Bắt tay TCP', 'ba gói nhỏ', 'Qua')}${li(r.big, 'Tải trang web', `server gửi gói ${r.pkt} byte`, r.big ? 'Qua' : 'Treo')}</ol>
+<div class="why-box">${verdict(r.big, { fit: `Trang tải được. MSS ${r.mss} nên gói lớn nhất là ${r.pkt} byte, vừa đường VPN.`, pmtud: 'Trang tải được. Gói đầu quá lớn bị bỏ, server nhận được ICMP báo lại nên tự gửi gói nhỏ hơn.', hole: 'Trang treo. Gói lớn bị bỏ giữa đường, còn ICMP báo lỗi thì bị chặn, nên server cứ gửi lại gói quá cỡ.' }[r.how])}</div>`;
+  },
+  form: s => group('ping', 'Ping thử kích thước', 'dò MTU của đường đi', `<div class="fields">${num('Số byte data', 'size', s.size, 'max="1472"')}</div><p class="note">Windows: ping -f -l ${esc(s.size)} địa-chỉ. Linux: ping -M do -s ${esc(s.size)} địa-chỉ. Cả gói bằng data cộng 28 byte header (IP 20, ICMP 8).</p>`)
+    + group('fw', 'Firewall trên đường đi', 'có cho ICMP báo lỗi đi qua không', `<div class="fields">${chk('Cho ICMP type 3 code 4 (Fragmentation Needed)', 'icmp', s.icmp)}</div>`)
+    + group('mss', 'MSS clamping', 'sửa MSS trong gói SYN khi đi qua VPN', `<div class="fields">${num('MSS tối đa (0 là không chỉnh)', 'mss', s.mss, 'max="1460"')}</div><p class="note">MSS là phần data TCP của một gói. Cả gói bằng MSS cộng 40 byte header (IP 20, TCP 20).</p>`),
+  out: () => '<p class="note">Lab giả định hai đầu đều đặt DF và header không có option. Thực tế TCP timestamp chiếm thêm 12 byte.</p>',
+  tasks: [
+    { id: 'a', t: 'Tìm MTU thật của đường VPN bằng ping.', story: 'Không ai nhớ MTU của VPN là bao nhiêu. Bạn có thể tự đo từ máy người dùng.',
+      do: ['Giảm số byte data cho tới khi ping có trả lời.', 'Tìm đúng số lớn nhất còn qua được.'],
+      learn: 'Số lớn nhất là 1418. Cộng 28 byte header ra MTU 1446, đúng mức AWS ghi cho Site-to-Site VPN.', hint: 'Thử 1400 thì qua, 1430 thì không. Chia đôi dần, đáp án là 1418.',
+      open: ['ping'], ok: s => +s.size === s.path - 28 },
+    { id: 'b', t: 'Cho server tự biết phải gửi gói nhỏ hơn.', story: 'Đội bảo mật chặn toàn bộ ICMP cho "an toàn". Từ đó web qua VPN bị treo.',
+      do: ['Cho đúng loại ICMP cần thiết đi qua.', 'Không chỉnh MSS ở bước này.'],
+      learn: 'Path MTU Discovery sống nhờ ICMP type 3 code 4. Chặn hết ICMP là tự tạo lỗi "ping được, web treo".', hint: 'Mở Firewall trên đường đi, cho ICMP type 3 code 4.',
+      open: ['fw'], ok: s => s.icmp && !+s.mss },
+    { id: 'c', t: 'Sửa khi không điều khiển được firewall ở giữa.', story: 'Firewall chặn ICMP là của đối tác, họ không sửa. Bạn chỉ chỉnh được thiết bị VPN của mình.',
+      do: ['Đặt MSS để cả gói vừa MTU 1446.', 'Đừng đặt quá thấp: gói nhỏ thì tốn thêm header và CPU.'],
+      learn: '1446 trừ 40 ra 1406. MSS clamping sửa ngay lúc bắt tay TCP nên không cần ICMP. Nó chỉ giúp TCP, không giúp UDP.', hint: 'Đặt MSS 1406. Từ 1300 tới 1406 đều được chấp nhận.',
+      open: ['mss'], ok: s => !s.icmp && +s.mss >= 1300 && +s.mss <= s.path - 40 },
   ],
 },
 
