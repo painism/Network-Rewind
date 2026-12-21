@@ -9,21 +9,23 @@ labs: topo, sizing
 
 ## Hỏi trước, vẽ sau
 
-Người phỏng vấn thường cố ý ra đề thiếu thông tin. Hỏi lại đúng chỗ ghi điểm hơn vẽ nhanh.
+Đề thiết kế thường cố ý thiếu thông tin. Nếu bạn vẽ ngay, bạn đang vẽ theo giả định của chính mình, và giả định đó có thể sai hoàn toàn. Hỏi lại đúng chỗ thì được điểm hơn vẽ nhanh. Có năm nhóm câu hỏi nên đi qua:
 
 - **Quy mô**: bao nhiêu người, bao nhiêu tầng, bao nhiêu site, 3 năm nữa tăng thế nào?
-- **Ứng dụng**: cái gì sống còn, đặt ở đâu (on-prem, cloud), có voice hay video không?
-- **Mức chịu gián đoạn**: ngừng 1 giờ thiệt hại bao nhiêu? Đây là căn cứ để chi tiền cho dự phòng.
+- **Ứng dụng**: cái gì sống còn, đặt ở đâu (on-prem hay cloud), có voice hay video không?
+- **Mức chịu gián đoạn**: ngừng 1 giờ thiệt hại bao nhiêu? Con số này là căn cứ để quyết định chi bao nhiêu tiền cho dự phòng.
 - **Bảo mật**: có khách, camera, máy sản xuất, dữ liệu thẻ, quy định phải tuân thủ không?
 - **Vận hành**: ai trực, trình độ tới đâu, ngân sách mua và ngân sách duy trì?
 
-**RTO** là thời gian tối đa để đưa một hệ thống chạy lại trước khi thiệt hại vượt mức chấp nhận. Tổng thời gian nghiệp vụ chịu được gọi là **MTD**, và RTO phải ngắn hơn MTD. **RPO** là lượng dữ liệu tối đa được phép mất, tính bằng thời gian.
+Câu hỏi thứ ba cần hai thuật ngữ để nói cho chính xác. **RTO** là thời gian tối đa để đưa một hệ thống chạy lại trước khi thiệt hại vượt mức chấp nhận. **MTD** là tổng thời gian mà nghiệp vụ chịu được, và RTO phải ngắn hơn MTD. **RPO** là lượng dữ liệu tối đa được phép mất, tính bằng thời gian.
 
 Nguồn: [NIST SP 800-34](https://nvlpubs.nist.gov/nistpubs/legacy/sp/nistspecialpublication800-34r1.pdf)
 
-Trong hai bài thiết kế, câu nào có link là theo tài liệu. Bảng so sánh và lời khuyên không có link là kinh nghiệm thiết kế phổ biến, không phải luật: hãy dùng để lập luận, đừng đọc như con số chuẩn.
+Một lưu ý về cách đọc hai bài thiết kế: câu nào có link là theo tài liệu. Bảng so sánh và lời khuyên không có link là kinh nghiệm thiết kế phổ biến, không phải luật. Hãy dùng chúng để lập luận, đừng đọc như con số chuẩn.
 
 ## Năm sơ đồ phải vẽ được
+
+Không có sơ đồ nào tốt cho mọi trường hợp. Mỗi sơ đồ dưới đây giải một cỡ mạng khác nhau, và mỗi cái có một điểm yếu bạn phải nói ra được khi chọn nó.
 
 | Sơ đồ | Hợp với | Điểm yếu |
 |---|---|---|
@@ -33,9 +35,11 @@ Trong hai bài thiết kế, câu nào có link là theo tài liệu. Bảng so 
 | Spine-leaf | Data center, traffic giữa các server | Cần tự động hoá, đội vận hành hiểu BGP/EVPN |
 | Hub-spoke / SD-WAN | Nhiều chi nhánh | Hub thành điểm nghẽn nếu không có shortcut |
 
-Cisco gợi ý cân nhắc tách riêng lớp core khi có từ ba cụm distribution trở lên ([Cisco: Campus LAN and Wireless LAN Design Guide](https://www.cisco.com/c/en/us/td/docs/solutions/CVD/Campus/cisco-campus-lan-wlan-design-guide.html)).
+Vì sao có sơ đồ ba lớp mà vẫn có collapsed core? Ba lớp thêm một tầng core riêng để nối nhiều cụm distribution lại với nhau, nhưng tầng đó tốn thiết bị. Với một toà nhà thì chưa đáng. Cisco gợi ý cân nhắc tách riêng lớp core khi có từ ba cụm distribution trở lên ([Cisco: Campus LAN and Wireless LAN Design Guide](https://www.cisco.com/c/en/us/td/docs/solutions/CVD/Campus/cisco-campus-lan-wlan-design-guide.html)).
 
 ## Campus: collapsed core
+
+Collapsed core nghĩa là gộp lớp core và distribution vào cùng một cặp switch. Dưới đây là sơ đồ cho một toà nhà có hai ISP và hai firewall chạy HA:
 
 ```
         ISP1            ISP2
@@ -49,13 +53,19 @@ Cisco gợi ý cân nhắc tách riêng lớp core khi có từ ba cụm distrib
         ACC-T1        ACC-T2    (mỗi access 2 uplink, LACP)
 ```
 
-- **WAN switch** là thứ hay bị quên: ISP thường chỉ giao một dây, trong khi cả hai firewall HA đều cần nối vào. Mỗi ISP nên có WAN switch riêng.
-- Hai core chạy như một (stack hoặc MLAG) thì access gộp hai uplink bằng LACP, không bị STP chặn bớt một đường.
-- Không gộp được thì dùng VRRP/HSRP. Nhớ đặt **STP root trùng với VRRP active** cho từng VLAN, nếu không traffic đi vòng qua link giữa hai core ([Cisco: Campus Network for High Availability](https://www.cisco.com/c/dam/en/us/td/docs/solutions/Enterprise/Campus/HA_campus_DG/hacampus-dg.pdf)).
+Có ba điểm cần giải thích.
+
+**WAN switch** là thứ hay bị quên. ISP thường chỉ giao một sợi dây, trong khi cả hai firewall HA đều cần nối vào. Nếu bạn cắm thẳng vào một firewall, đến lúc failover thì firewall còn lại không có đường ra. Vì vậy mỗi ISP nên có WAN switch riêng.
+
+Khi hai core chạy như một thiết bị (stack hoặc MLAG), access có thể gộp hai uplink bằng LACP. Nhờ đó STP không phải chặn bớt một đường, và cả hai uplink đều mang traffic.
+
+Nếu không gộp được thì dùng VRRP/HSRP. Chỗ này hay nhầm: bạn phải đặt **STP root trùng với VRRP active** cho từng VLAN. Nếu hai thứ nằm ở hai core khác nhau, traffic sẽ đi vòng qua link giữa hai core ([Cisco: Campus Network for High Availability](https://www.cisco.com/c/dam/en/us/td/docs/solutions/Enterprise/Campus/HA_campus_DG/hacampus-dg.pdf)).
 
 [[hinh:design-collapsed-core]]
 
 ## Gateway đặt ở core hay firewall?
+
+Gateway của một VLAN là nơi traffic rời VLAN đó. Đặt nó ở đâu quyết định traffic giữa các VLAN được xử lý bởi ai: switch hay firewall.
 
 | | Gateway trên core | Gateway trên firewall |
 |---|---|---|
@@ -63,14 +73,15 @@ Cisco gợi ý cân nhắc tách riêng lớp core khi có từ ba cụm distrib
 | Kiểm soát giữa các VLAN | Chỉ có ACL stateless | Policy, IPS, log đầy đủ |
 | Hợp với | VLAN cần băng thông lớn | VLAN khách, camera, server, OT |
 
-Cách hay dùng là **lai**: VLAN người dùng tin cậy để ở core, VLAN nhạy cảm đưa thẳng lên firewall.
+Thực tế người ta hay dùng cách **lai**: VLAN người dùng tin cậy để gateway ở core cho nhanh, còn VLAN nhạy cảm thì đưa thẳng lên firewall để được kiểm soát kỹ.
 
 ## Phân vùng và DMZ
 
-- Tách tối thiểu: user, server, quản trị, khách, voice, camera/IoT, DMZ.
-- Server mở ra Internet nằm trong **DMZ**. Internet vào được DMZ, DMZ **không** được tự ý vào LAN.
-- Ứng dụng 3 lớp: web ở DMZ, app và database ở vùng trong. Chỉ mở đúng port giữa hai lớp kề nhau.
-- Mạng quản trị thiết bị tách riêng, truy cập qua VPN hoặc jump host, có MFA.
+Mạng phẳng có một nhược điểm lớn: một máy bị chiếm là kẻ tấn công nhìn thấy mọi máy khác. Phân vùng giúp giới hạn thiệt hại. Bạn nên tách tối thiểu các vùng: user, server, quản trị, khách, voice, camera/IoT, DMZ.
+
+**DMZ** là vùng đệm cho server cần mở ra Internet. Internet vào được DMZ, nhưng DMZ **không** được tự ý vào LAN. Nhờ vậy, nếu web server bị chiếm, kẻ tấn công vẫn bị firewall chặn lại ở DMZ.
+
+Với ứng dụng 3 lớp, web đặt ở DMZ, app và database ở vùng trong. Chỉ mở đúng port giữa hai lớp kề nhau. Mạng quản trị thiết bị thì tách riêng, truy cập qua VPN hoặc jump host, có MFA.
 
 [[hinh:design-dmz]]
 
@@ -78,12 +89,16 @@ Nguồn: [NIST SP 800-41](https://nvlpubs.nist.gov/nistpubs/legacy/sp/nistspecia
 
 ## Quy hoạch IP để sau này không khóc
 
+Sửa kế hoạch IP khi mạng đã chạy rất đau, nên đáng bỏ thời gian nghĩ trước. Bốn nguyên tắc:
+
 - Mỗi site một khối liền nhau, ví dụ site 1 là `10.1.0.0/16`, site 2 là `10.2.0.0/16`. Nhờ đó mỗi site chỉ cần quảng bá một route.
 - Đánh số VLAN theo cùng một quy luật ở mọi site, ví dụ octet thứ ba là VLAN ID (chỉ dùng được khi VLAN ID không quá 255).
-- Tránh `192.168.0.0/24` và `192.168.1.0/24`: trùng router gia đình, người dùng VPN sẽ gặp lỗi.
+- Tránh `192.168.0.0/24` và `192.168.1.0/24`. Hai dải này trùng với router gia đình, người dùng VPN từ nhà sẽ gặp lỗi.
 - Chừa chỗ tăng trưởng, nhưng đừng để một broadcast domain quá lớn. Nhiều nơi dừng ở /23 hoặc /24 cho mỗi VLAN.
 
 ## Dung lượng: có số thì mới thuyết phục
+
+Nói "mạng này đủ dùng" thì ai cũng nói được. Có con số thì người nghe mới tin. Bốn thứ cần tính:
 
 - **Port** = (máy + AP + camera + điện thoại riêng) × hệ số tăng trưởng.
 - **Oversubscription** = tổng băng thông port ÷ tổng uplink. Cisco nêu mức kinh nghiệm khoảng **20:1** ở access lên distribution và **4:1** ở distribution lên core. Đây là điểm khởi đầu, không phải luật ([Cisco: Campus Network for High Availability](https://www.cisco.com/c/dam/en/us/td/docs/solutions/Enterprise/Campus/HA_campus_DG/hacampus-dg.pdf)).
@@ -92,10 +107,13 @@ Nguồn: [NIST SP 800-41](https://nvlpubs.nist.gov/nistpubs/legacy/sp/nistspecia
 
 ## Data center: spine-leaf
 
-- Mỗi leaf nối với mọi spine, các spine không nối với nhau. Hai server khác leaf luôn cách nhau leaf–spine–leaf.
-- Toàn bộ link chạy Layer 3 với ECMP, không cần STP chặn link. Thêm băng thông thì thêm spine, thêm port thì thêm leaf.
-- Cần kéo VLAN qua nhiều leaf thì phủ **VXLAN**, dùng **BGP EVPN** làm control plane, và **anycast gateway** trên mọi leaf.
-- VXLAN thêm 50 byte, nên MTU của underlay phải lớn hơn MTU của host ít nhất 50 byte. Cisco khuyên đặt 9216 trên toàn fabric ([Cisco: VXLAN BGP EVPN Design Guide](https://www.cisco.com/c/en/us/td/docs/dcn/whitepapers/cisco-vxlan-bgp-evpn-design-and-implementation-guide.html)).
+Trong data center, phần lớn traffic đi giữa các server với nhau. Mô hình ba lớp làm traffic này phải leo lên core rồi xuống, đường đi lúc dài lúc ngắn. Spine-leaf giải quyết bằng cách làm mọi đường đi dài bằng nhau.
+
+Mỗi leaf nối với mọi spine, các spine không nối với nhau. Hai server khác leaf luôn cách nhau đúng leaf–spine–leaf. Toàn bộ link chạy Layer 3 với ECMP nên không cần STP chặn link. Muốn thêm băng thông thì thêm spine, muốn thêm port thì thêm leaf.
+
+Khi cần kéo VLAN qua nhiều leaf, người ta phủ **VXLAN** lên trên, dùng **BGP EVPN** làm control plane và **anycast gateway** trên mọi leaf.
+
+Chỗ này hay nhầm: VXLAN thêm 50 byte vào mỗi gói, nên MTU của underlay phải lớn hơn MTU của host ít nhất 50 byte. Nếu không, gói lớn bị rớt mà khó tìm ra nguyên nhân. Cisco khuyên đặt 9216 trên toàn fabric ([Cisco: VXLAN BGP EVPN Design Guide](https://www.cisco.com/c/en/us/td/docs/dcn/whitepapers/cisco-vxlan-bgp-evpn-design-and-implementation-guide.html)).
 
 [[hinh:design-spine-leaf]]
 

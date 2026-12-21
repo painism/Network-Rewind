@@ -51,7 +51,7 @@ function home() {
 let tab = 'hoc';
 function lesson(m) {
   const i = MODS.indexOf(m), p = progress(m);
-  main.innerHTML = `<div class="wrap split"><nav class="side" aria-label="Các bài">${MODS.map(x => `<a href="#${x.id}"${x === m ? ' aria-current="page"' : ''}>${x.title}</a>`).join('')}</nav>
+  main.innerHTML = `<div class="wrap split"><nav class="side" aria-label="Các bài">${LEVELS.map((lv, l) => `<b>${lv}</b>` + MODS.filter(x => x.level === l).map(x => `<a href="#${x.id}"${x === m ? ' aria-current="page"' : ''}>${x.title}</a>`).join('')).join('')}</nav>
 <article><p class="crumb">${LEVELS[m.level]}, bài ${i + 1} trên ${MODS.length}</p><h1 tabindex="-1">${m.title}</h1><p class="sum">${m.summary}</p>
 <div class="tabs" role="tablist">${[['hoc', 'Học'], ['lab', 'Thực hành'], ['quiz', 'Kiểm tra']].filter(([k]) => k !== 'lab' || m.labs.length).map(([k, t]) => `<button role="tab" data-tab="${k}" aria-selected="${tab === k}">${t}</button>`).join('')}<span id="prog">${p.done}/${p.total}</span></div>
 <div id="body"></div></article></div>`;

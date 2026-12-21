@@ -4,7 +4,7 @@ Mỗi ticket bắt đầu bằng `## [id] Tên`, rồi tới mô tả, các dữ
 
 ## [vlan-moi] VLAN mới không ra Internet
 
-Phòng Marketing vừa có VLAN 30 (10.0.30.0/24). Máy ping được gateway nhưng không ra Internet. Các phòng khác bình thường.
+Phòng Marketing vừa có VLAN 30 (10.0.30.0/24). Máy trong VLAN ping được gateway nhưng không ra được Internet, trong khi các phòng khác vẫn bình thường. Bạn nhận ticket này đầu tiên, hãy đọc ba khối dữ kiện bên dưới theo thứ tự: debug flow, bảng route, rồi danh sách policy.
 
 ### Debug flow tới 8.8.8.8
 ```
@@ -31,11 +31,11 @@ ID 1  lan -> wan1   src LAN-NET  dst all  ACCEPT  NAT on
 - [ ] Đổi DNS của VLAN 30
 - [ ] Tăng distance của wan1
 
-> Route đã tìm thấy nên routing ổn. Policy 1 chỉ áp cho interface lan, VLAN 30 rơi vào implicit deny.
+> Bắt đầu từ debug flow. Dòng `find a route` cho thấy gói đã có đường ra wan1, nên routing không phải thủ phạm. Dòng cuối `Denied by forward policy check (policy 0)` mới là thứ chặn gói. Mở danh sách policy sẽ thấy policy 1 chỉ khai báo `lan -> wan1`, còn VLAN 30 không thuộc interface nào trong đó nên rơi vào implicit deny.
 
 ## [wan2-rpf] Không truy cập được qua WAN2
 
-Công ty vừa lắp đường Internet thứ hai. User vẫn ra mạng qua wan1 bình thường. Nhưng server giám sát từ Internet không ping được IP của wan2, dù wan2 đã cho phép ping.
+Công ty vừa lắp thêm đường Internet thứ hai. User vẫn ra mạng qua wan1 bình thường, nhưng server giám sát ở ngoài Internet không ping được IP của wan2, dù wan2 đã cho phép ping. Gói tới được FortiGate rồi mới bị bỏ, nên đáng đọc kỹ debug flow trước.
 
 ### Debug flow từ server giám sát
 ```
@@ -60,11 +60,11 @@ edit 2: dst 0.0.0.0/0  device wan2  distance 20  priority 1
 - [ ] Bật NAT trên wan2
 - [ ] Bật strict-src-check
 
-> Distance 20 khiến route wan2 không active, nên không có đường về nguồn qua wan2. Cùng distance thì cả hai active, còn priority giữ wan1 làm đường chính.
+> Dòng `reverse path check fail, drop` nói rằng FortiGate tự hỏi "nếu mình trả lời 192.0.2.50 thì đi cổng nào?" và câu trả lời không phải wan2. Nhìn bảng route sẽ thấy chỉ có default route qua wan1 đang active. Sang cấu hình static route, route của wan2 có distance 20, cao hơn 10 của wan1, nên nó không được đưa vào bảng route. Cùng distance thì cả hai route cùng active, và priority quyết định đường nào làm chính.
 
 ## [vip-policy] Web server public không vào được
 
-Đã tạo VIP 203.0.113.2:443 → 172.16.1.10:443 và policy wan1 → dmz. Khách bên ngoài vẫn không vào được web.
+Bạn đã tạo VIP 203.0.113.2:443 → 172.16.1.10:443 và một policy wan1 → dmz, nhưng khách bên ngoài vẫn không vào được web. VIP là cách FortiGate nhận gói gửi tới IP public rồi chuyển vào server bên trong. Câu hỏi là policy đã thật sự gắn với VIP chưa.
 
 ### Debug flow từ ngoài
 ```
@@ -99,11 +99,11 @@ edit "web-srv"
 - [ ] Thêm static route tới 203.0.113.2
 - [ ] Tắt NAT trên policy lan → wan1
 
-> Không có dòng DNAT trong debug. VIP chưa được policy nào dùng nên gói bị coi là gửi cho chính FortiGate.
+> Debug flow dừng ở `iprope_in_check() check failed`, và không có dòng nào cho thấy địa chỉ đích được đổi sang 172.16.1.10, nghĩa là DNAT chưa xảy ra. Mở policy 12 sẽ thấy `dstaddr` là `all`, không phải VIP `web-srv`. Vì không policy nào dùng VIP, gói tới 203.0.113.2 bị coi là gửi cho chính FortiGate nên bị bỏ ở bước kiểm tra này.
 
 ## [acl-dhcp] Gắn ACL xong máy mất IP
 
-Sáng nay gắn ACL chiều in trên Vlan10 để chặn user sang VLAN server. Máy đang chạy vẫn ổn, nhưng máy bật lên sau đó không nhận được IP.
+Sáng nay bạn gắn ACL chiều in trên Vlan10 để chặn user sang VLAN server. Máy đang chạy vẫn ổn, nhưng máy bật lên sau đó không nhận được IP. Hai nửa của triệu chứng này (máy cũ ổn, máy mới hỏng) chính là manh mối.
 
 ### show access-lists
 ```
@@ -131,11 +131,11 @@ interface Vlan10
 - [ ] Tăng DHCP lease time
 - [ ] Bỏ ip helper-address
 
-> DHCP Discover có source 0.0.0.0, không khớp 10.0.10.0/24 nên dính implicit deny. Máy cũ vẫn chạy vì còn lease.
+> Trên máy lỗi, địa chỉ 169.254.77.12 là địa chỉ tự gán khi không xin được DHCP. Trong ACL, cả hai dòng đều chỉ khớp nguồn 10.0.10.0/24. Chỗ này hay nhầm: máy chưa có IP thì gói DHCP Discover có source 0.0.0.0, nên không khớp dòng nào và dính implicit deny. Máy cũ vẫn chạy vì còn lease.
 
 ## [ospf-mtu] OSPF kẹt EXSTART
 
-Thay router chi nhánh xong, OSPF thấy neighbor nhưng mãi không lên Full. Chi nhánh không học được route nào.
+Bạn thay router chi nhánh xong, OSPF thấy neighbor nhưng mãi không lên Full. Chi nhánh không học được route nào. Neighbor đã thấy nhau nghĩa là hello đã trao đổi được, nên cần tìm chỗ kẹt ở bước sau.
 
 ### show ip ospf neighbor
 ```
@@ -160,11 +160,11 @@ Area 0, hello 10, dead 40, no authentication
 - [ ] Đổi area chi nhánh sang 1
 - [ ] Đặt trùng router ID
 
-> Timer và area đã khớp nên hello qua được. MTU lệch làm việc trao đổi DBD thất bại.
+> State `EXSTART` cho thấy hai bên đã thấy nhau nhưng kẹt ở bước trao đổi DBD (danh sách tóm tắt database). Hai khối interface có hello, dead và area giống hệt nhau, nên loại các nghi ngờ đó. Khác biệt duy nhất là MTU 1500 bên HQ và 1400 bên chi nhánh, và MTU lệch làm DBD không trao đổi được.
 
 ## [pbr-noi-bo] Bật PBR xong mất file server
 
-Vừa cấu hình policy route cho phòng Kế toán (10.0.1.0/24) đi ISP2. Internet chạy đúng wan2, nhưng không ai vào được file server 172.16.1.20 ở DMZ.
+Bạn vừa cấu hình policy route cho phòng Kế toán (10.0.1.0/24) đi ISP2. Internet chạy đúng qua wan2, nhưng không ai vào được file server 172.16.1.20 ở DMZ. Policy route là cách ép traffic đi theo đường mình chọn, bất kể bảng route nói gì.
 
 ### Debug flow tới file server
 ```
@@ -194,11 +194,11 @@ C   172.16.1.0/24 is directly connected, dmz
 - [ ] Tạo policy lan → wan2 cho port 445
 - [ ] Tăng distance của wan1
 
-> Policy route xét trước bảng route, kể cả route connected. Phải loại đích nội bộ ra trước. Mở policy lan → wan2 chỉ khiến traffic nội bộ bay ra Internet.
+> Trong debug flow, dòng `Match policy routing id=1: to 172.16.1.20 via ifindex-6` cho thấy gói tới file server bị policy route bắt. Policy route có `dst 0.0.0.0/0.0.0.0` nên khớp mọi đích, và `ifindex 6` chính là wan2. Vì policy route được xét trước bảng route, route connected tới 172.16.1.0/24 không còn được dùng, và gói bị đẩy ra wan2 rồi bị policy chặn. Cách sửa là loại đích nội bộ ra khỏi policy route trước.
 
 ## [vpn-route] VPN up nhưng không có traffic
 
-Tunnel tới chi nhánh (10.0.2.0/24) báo UP cả hai phase. Máy ở HQ (10.0.1.0/24) không ping được máy nào bên chi nhánh.
+Tunnel tới chi nhánh (10.0.2.0/24) báo UP cả hai phase, nhưng máy ở HQ (10.0.1.0/24) không ping được máy nào bên chi nhánh. Tunnel UP chỉ cho biết hai đầu đã thương lượng xong, chưa nói gì về việc traffic có chạy được hay không.
 
 ### Sniffer ở HQ
 ```
@@ -224,11 +224,11 @@ reverse path check fail, drop     (lấy từ debug flow)
 - [ ] Thêm policy lan → to-branch ở HQ
 - [ ] Đổi Phase 2 proposal
 
-> Gói đã qua tunnel nên VPN ổn. Chi nhánh không có route về 10.0.1.0/24 qua to-hq, nên vừa không có đường trả lời vừa trượt RPF check.
+> Sniffer ở HQ cho thấy echo request đã đi ra `to-branch`, và bảng route HQ có route 10.0.2.0/24 qua `to-branch`, nên phía HQ ổn. Sang sniffer chi nhánh, gói đã tới `to-hq` nhưng bị `reverse path check fail, drop`. Nghĩa là chi nhánh không có route về 10.0.1.0/24 qua `to-hq`, nên vừa không có đường trả lời vừa trượt RPF check.
 
 ## [fmg-local-policy] Install sắp xoá một policy không ai nhớ đã tạo
 
-Công ty có 40 chi nhánh quản lý bằng FortiManager. Tuần trước, khi xử lý sự cố, một kỹ sư đăng nhập thẳng vào firewall chi nhánh BR-HCM-01 và thêm một policy cho nhà cung cấp. Hôm nay bạn sửa một rule khác trong policy package `Branch-Std` và chuẩn bị install. Install preview báo một thay đổi bạn không hề làm. Auto-update vẫn bật như mặc định.
+Công ty có 40 chi nhánh quản lý bằng FortiManager (FMG). Tuần trước, khi xử lý sự cố, một kỹ sư đăng nhập thẳng vào firewall chi nhánh BR-HCM-01 và thêm một policy cho nhà cung cấp. Hôm nay bạn sửa một rule khác trong policy package `Branch-Std` và chuẩn bị install. Install preview báo một thay đổi bạn không hề làm. Auto-update vẫn bật như mặc định.
 
 ### Install preview cho BR-HCM-01
 ```
@@ -259,11 +259,11 @@ ID   Installation   Created by       Comments
 - [ ] Revert về revision 41 trong revision history rồi install
 - [ ] Tắt auto-update trên BR-HCM-01 rồi install lại
 
-> Revision 42 do auto-update tạo cho thấy FMG đã lấy cấu hình về, và `conf: in sync` xác nhận không còn gì để retrieve. Cái đang lệch là policy package (`out-of-sync`): policy 20 không có trong `Branch-Std`, nên install làm firewall khớp package và xoá nó. Revert chỉ đưa cấu hình cấp thiết bị về bản cũ, không đụng package. Tắt auto-update không kéo policy 20 vào package, và thay đổi đã được lấy rồi.
+> Revision 42 do auto-update tạo ra cho thấy FMG đã lấy cấu hình về rồi, và `conf: in sync` xác nhận không còn gì để retrieve. Thứ đang lệch là policy package: `pkg:[out-of-sync]Branch-Std`. Policy 20 không có trong `Branch-Std`, nên install làm firewall khớp package và xoá nó, đúng như `delete 20` trong preview. Revert chỉ đưa cấu hình cấp thiết bị về bản cũ, không đụng package. Tắt auto-update không kéo policy 20 vào package, và thay đổi đã được lấy rồi.
 
 ## [fmg-sdwan-order] Policy ra SD-WAN bị từ chối khi install
 
-Thiết kế yêu cầu traffic Internet của chi nhánh BR-DN-02 đi qua SD-WAN. Bạn thêm policy `Branch-to-Internet` trỏ tới interface SD-WAN vào package `Branch-Std`, rồi install. Wizard báo install có lỗi, policy không xuất hiện trên firewall. Các thay đổi nhỏ khác trong cùng lần install thì vào được.
+Thiết kế yêu cầu traffic Internet của chi nhánh BR-DN-02 đi qua SD-WAN. Bạn thêm policy `Branch-to-Internet` trỏ tới interface SD-WAN vào package `Branch-Std`, rồi install. Wizard báo install có lỗi và policy không xuất hiện trên firewall, trong khi các thay đổi nhỏ khác cùng lần install thì vào được.
 
 ### Phiên bản
 ```
@@ -301,11 +301,11 @@ Provisioning templates assigned:
 - [ ] Chạy Re-install Policy vài lần cho tới khi policy vào được
 - [ ] Đổi interface đích của policy thành wan1 để install thành công
 
-> ADOM và firewall cùng 7.2 nên không có lỗi lệch phiên bản. Lỗi `entry not found` cho thấy firewall chưa có interface SD-WAN, vì SD-WAN đang `disable` trong device database và chưa có template. Install lại chỉ gửi đúng lệnh đó và nhận đúng lỗi đó. Đổi sang wan1 làm cài được nhưng phá thiết kế SD-WAN. Cách đúng là làm theo thứ tự: bật SD-WAN và install phần thiết bị trước, rồi mới install policy dùng nó.
+> Khối phiên bản cho thấy ADOM và firewall cùng 7.2, nên đây không phải lỗi lệch phiên bản. Trong install log, dòng `entry not found in datasource` kèm `value parse error before 'virtual-wan-link'` nghĩa là firewall chưa có interface SD-WAN để policy trỏ tới. Khối cấu hình giải thích lý do: SD-WAN đang `disable` và chưa có template. Đổi sang wan1 làm cài được nhưng phá thiết kế SD-WAN, nên cách đúng là bật SD-WAN và install phần thiết bị trước, rồi mới install policy dùng nó.
 
 ## [fmg-script-db] Script chạy xong, 25 chi nhánh vẫn đồng hồ cũ
 
-NOC chạy một script đổi NTP server cho nhóm 25 chi nhánh. Script history báo thành công cho cả 25 thiết bị, không có lỗi. Nhưng firewall chi nhánh vẫn dùng NTP server cũ, log vẫn lệch giờ.
+NOC chạy một script đổi NTP server cho nhóm 25 chi nhánh. Script history báo thành công cho cả 25 thiết bị, không có lỗi, nhưng firewall chi nhánh vẫn dùng NTP server cũ và log vẫn lệch giờ. Script "Done" chưa chắc đã nghĩa là firewall đã đổi.
 
 ### Script history của BR-HCM-01
 ```
@@ -340,11 +340,11 @@ end
 - [ ] Bấm Refresh Device để FMG kết nối lại
 - [ ] Bấm Run Again trong script history
 
-> Script chạy với đích Device Database nên chỉ đổi database trong FMG. `db: modified` và `cond: pending` nghĩa là thay đổi đang chờ, còn install preview đã hiện đúng lệnh NTP sẽ gửi. Retrieve chỉ kéo cấu hình từ thiết bị về, không đẩy gì xuống. Refresh Device chỉ thiết lập lại kết nối và lấy thông tin cơ bản. Run Again chạy lại script lên chính database đó với cùng kết quả. Install device settings là bước đưa thay đổi xuống firewall.
+> Script history ghi Target là `Device Database`, nghĩa là script chỉ sửa database của FMG chứ chưa chạm vào firewall. Dòng `db: modified` và `cond: pending` khớp với điều đó: thay đổi đang nằm chờ. Install preview đã hiện đúng lệnh NTP sẽ được gửi xuống. Retrieve chỉ kéo cấu hình từ thiết bị về, Refresh Device chỉ nối lại kết nối, còn Run Again chạy lại script lên chính database đó. Bước đưa thay đổi xuống firewall là install device settings.
 
 ## [sdwan-rule-bo-qua] Rule SD-WAN cho voice không ăn
 
-Chi nhánh có wan1 và wan2 trong zone underlay. Admin tạo rule "Voice" đẩy traffic SIP tới 192.0.2.0/24 ra wan2, wan1 làm dự phòng. Cả hai link đều alive. Nhưng sniffer cho thấy gói SIP đi ra port3, là cổng cắm router LTE dự phòng, không phải member SD-WAN.
+Chi nhánh có wan1 và wan2 trong zone underlay. Admin tạo rule "Voice" đẩy traffic SIP tới 192.0.2.0/24 ra wan2, wan1 làm dự phòng. Cả hai link đều alive, nhưng sniffer cho thấy gói SIP đi ra port3, là cổng cắm router LTE dự phòng, không phải member SD-WAN.
 
 ### Trạng thái rule
 ```
@@ -373,7 +373,7 @@ S*  0.0.0.0/0 [1/0] via 198.51.100.1, wan1
 - [ ] Tạo thêm firewall policy lan → underlay cho SIP
 - [ ] Giảm interval của health check trên wan2
 
-> Debug flow không có dòng "Match policy routing", nghĩa là rule không được dùng. Rule và health check đều bình thường, và gói không bị chặn vì đã ra được port3. Nguyên nhân là route /24 qua port3 cụ thể hơn default route, và port3 không phải member, nên rule bị bỏ qua. Cách khác là bật `default` trong rule để bỏ kiểm tra route tốt nhất, miễn là wan1 và wan2 có route tới đích (ở đây có default route).
+> Trạng thái rule cho thấy rule và health check đều bình thường (cả hai member `alive`). Trong debug flow, gói đã ra được port3 nên không bị chặn, và không có dòng "Match policy routing" nghĩa là rule không được dùng. Bảng route giải thích vì sao: route /24 qua port3 cụ thể hơn default route, mà port3 không phải member nên rule bị bỏ qua. Cách khác là bật `default` trong rule để bỏ kiểm tra route tốt nhất, miễn là wan1 và wan2 có route tới đích (ở đây có default route).
 
 ## [sdwan-khong-fail-back] Link chính sống lại nhưng session cũ không quay về
 
@@ -411,7 +411,7 @@ edit 3
 - [ ] Giảm số probe thành công cần để T_INET alive lại
 - [ ] Tăng hold-down-time của rule Corp
 
-> Session có cờ `route_preserve`, nên nó bám member cũ miễn là route còn trong FIB. Rule đã đưa T_INET lên đầu và T_INET đã alive, nên restore link và hold-down không còn là vấn đề. Policy 3 tắt NAT nên `snat-route-change` không liên quan.
+> Rule Corp cho thấy T_INET đã `alive, selected` và nằm đầu, nên link và hold-down không còn là vấn đề. Phiên RDP có cờ `route_preserve` và `sdwan_mbr_seq=2` (T_MPLS), tức nó bám member cũ miễn là route còn trong FIB. Policy 3 tắt NAT (`nat disable`) nên `snat-route-change` không liên quan.
 
 ## [sdwan-passive-chet] ISP chết mà SD-WAN vẫn đẩy traffic vào
 
@@ -451,11 +451,11 @@ config firewall policy
 - [ ] Bật passive-wan-health-measurement trên policy 5
 - [ ] Đổi chiến lược rule sang Best quality
 
-> Health check đặt passive, và passive không bao giờ đánh dấu member là dead. Vì vậy wan1 vẫn alive, số đo bằng 0 vì không có TCP nào hoàn tất, và Manual vẫn chọn wan1. Interval chỉ có ý nghĩa với probe active. Policy 5 đã bật passive-wan-health-measurement rồi. Best quality không giúp gì vì member vẫn alive.
+> Sniffer cho thấy SYN đi ra wan1 và retransmit mà không có SYN-ACK về, nên đường wan1 thực sự chết. Health check ISP_HC đặt `detect-mode passive`, và passive không bao giờ đánh dấu member là dead, vì vậy wan1 vẫn `alive` và Manual vẫn chọn nó. Số đo bằng 0 vì không có TCP nào hoàn tất. Interval chỉ có ý nghĩa với probe active, và policy 5 đã bật passive-wan-health-measurement rồi. Best quality không giúp gì vì member vẫn alive.
 
 ## [wifi-sai-vlan] Đậu 802.1X nhưng vào sai VLAN
 
-SSID CORP dùng 802.1X. Nhân viên phòng Kế toán đăng nhập thành công nhưng nhận IP 10.0.50.x (VLAN 50, guest) thay vì VLAN 20. Chứng chỉ và mật khẩu đều đúng.
+SSID CORP dùng 802.1X. Nhân viên phòng Kế toán đăng nhập thành công nhưng nhận IP 10.0.50.x (VLAN 50, guest) thay vì VLAN 20. Chứng chỉ và mật khẩu đều đúng. Đăng nhập thành công rồi mà VLAN sai thì lỗi nằm ở bước gán VLAN, không phải bước xác thực.
 
 ### Log RADIUS server (Access-Accept)
 ```
@@ -483,11 +483,11 @@ VLAN: 50   AAA Override: not applied
 - [ ] Mở UDP 1813 từ WLC tới server
 - [ ] Đổi Tunnel-Private-Group-ID sang 50
 
-> Server đã trả Accept với đủ ba attribute đúng, nên policy RADIUS và chứng chỉ không sai. Policy profile không có `aaa-override`, nên WLC bỏ qua VLAN 20 và dùng VLAN 50.
+> Log RADIUS có `Access-Accept` kèm ba attribute Tunnel-Type, Tunnel-Medium-Type và Tunnel-Private-Group-ID = 20, nên server đã bảo WLC đặt user vào VLAN 20, và policy RADIUS cũng như chứng chỉ không sai. Phía WLC, client có `AAA Override: not applied` và đang ở VLAN 50 theo `vlan 50` trong policy profile. Policy profile không có `aaa-override`, nên WLC bỏ qua VLAN 20 mà server gửi.
 
 ## [wifi-doi-ca] Cả toà nhà không nối được Wi-Fi công ty
 
-Sáng thứ Hai, mọi laptop báo "Không thể kết nối" vào SSID CORP. SSID guest vẫn tốt. Không đổi gì ở WLC. IT chỉ vừa thay chứng chỉ trên RADIUS server cuối tuần.
+Sáng thứ Hai, mọi laptop báo "Không thể kết nối" vào SSID CORP, còn SSID guest vẫn tốt. Không ai đổi gì ở WLC. IT chỉ vừa thay chứng chỉ trên RADIUS server cuối tuần.
 
 ### Log RADIUS server
 ```
@@ -515,11 +515,11 @@ CAPWAP APs joined: 24/24
 - [ ] Đổi shared secret ở cả hai đầu
 - [ ] Giảm dead time của RADIUS group
 
-> WLC thấy server ALIVE, AP đủ 24/24 nên CAPWAP và đường đi ổn. Client tự cắt TLS bằng `unknown_ca` vì profile chỉ tin Corp-CA-2020 còn chứng chỉ server do Corp-CA-2026 ký. Lỗi nằm ở chuỗi tin cậy.
+> Trạng thái WLC cho thấy RADIUS `ALIVE` và AP đủ 24/24, nên CAPWAP và đường đi đều ổn. Log RADIUS có `TLS alert received from client: unknown_ca`, tức chính client cắt kết nối. Sự kiện trên Windows nói rõ lý do: server cert do Corp-CA-2026 ký, còn profile chỉ tin Corp-CA-2020. Lỗi nằm ở chuỗi tin cậy.
 
 ## [wifi-doi-ip-wlc] WLC mới thay IP nên không ai xác thực được
 
-Cuối tuần, WLC được thay bằng thiết bị mới, IP quản lý mới 198.51.100.30 (cũ 198.51.100.20). Từ đó mọi user đều bị timeout khi đăng nhập 802.1X. AP vẫn join, SSID vẫn phát.
+Cuối tuần, WLC được thay bằng thiết bị mới, IP quản lý mới 198.51.100.30 (cũ 198.51.100.20). Từ đó mọi user đều bị timeout khi đăng nhập 802.1X, dù AP vẫn join và SSID vẫn phát. RADIUS server nhận request từ WLC theo IP nguồn, nên đổi IP có thể ảnh hưởng tới việc server có chịu trả lời hay không.
 
 ### Trên WLC
 ```
@@ -546,11 +546,11 @@ radius server ISE1
 - [ ] Bật aaa-override trên policy profile
 - [ ] Tăng thời gian timeout EAP của client
 
-> Rejects bằng 0 và Timeouts bằng số request cho thấy server không trả lời, không phải từ chối. Log server nói rõ IP nguồn 198.51.100.30 không có trong danh sách network device nên gói bị bỏ. Port, aaa-override và EAP timeout không giải thích được việc server im lặng.
+> Trên WLC, `Rejects: 0` và `Timeouts: 42` bằng đúng số request, nghĩa là server không trả lời chứ không phải từ chối. Log server giải thích: request từ 198.51.100.30 không nằm trong danh sách network device (chỉ có WLC-OLD 198.51.100.20), nên gói bị bỏ. Port, aaa-override và EAP timeout không giải thích được việc server im lặng.
 
 ## [aws-nacl] Siết NACL xong web trên AWS chết
 
-Đội bảo mật vừa thay NACL mặc định của public subnet bằng NACL riêng. Từ đó khách ngoài mở web đều timeout. Security Group không đổi.
+Đội bảo mật vừa thay NACL mặc định của public subnet bằng NACL riêng. Từ đó khách ngoài mở web đều timeout dù Security Group không đổi. NACL khác Security Group ở chỗ nó không nhớ kết nối, nên chiều đi và chiều về phải được cho phép riêng.
 
 ### VPC Flow Logs trên card mạng của web
 ```
@@ -577,11 +577,11 @@ Outbound  ALL      0.0.0.0/0
 - [ ] Gắn Elastic IP mới cho web
 - [ ] Thêm rule inbound TCP 1024-65535 vào Security Group
 
-> Chiều vào ACCEPT, chiều trả lời REJECT. Security Group nhớ kết nối nên không chặn gói trả lời, chỉ còn NACL. Gói trả lời có port đích 51000, không khớp rule outbound 443.
+> Flow Logs cho thấy chiều vào là `ACCEPT` còn chiều trả lời là `REJECT`. Security Group nhớ kết nối nên không chặn gói trả lời, chỉ còn NACL. Gói trả lời có port đích 51000, không khớp rule outbound TCP 443 nên rơi vào `DENY`.
 
 ## [aws-tgw-route-ve] VPN lên AWS up nhưng không ping được EC2
 
-Trụ sở (10.0.0.0/16) vừa nối VPN tới Transit Gateway. Hai tunnel và BGP đều up. Ping EC2 10.20.1.10 không có trả lời.
+Trụ sở (10.0.0.0/16) vừa nối VPN tới Transit Gateway. Hai tunnel và BGP đều up, nhưng ping EC2 10.20.1.10 không có trả lời.
 
 ### Route trên FortiGate
 ```
@@ -614,11 +614,11 @@ B   10.20.0.0/16 [20/0] via 169.254.10.1, aws-t1
 - [ ] Thêm static route 10.20.0.0/16 trên FortiGate
 - [ ] Tắt một trong hai tunnel để tránh asymmetric routing
 
-> EC2 đã nhận request và đã trả lời, nên VPN, Security Group và chiều đi đều ổn. Nhưng subnet không có route riêng cho 10.0.0.0/16, gói trả lời theo 0.0.0.0/0 sang NAT Gateway. BGP chỉ đưa route tới Transit Gateway, không tự điền vào route table của VPC.
+> Route trên FortiGate đã học được 10.20.0.0/16 qua BGP, nên chiều đi ổn. Capture trên EC2 có cả request lẫn reply, nghĩa là EC2 đã nhận và đã trả lời, nên Security Group cũng không phải vấn đề. Cái thiếu nằm ở route table của subnet: không có route riêng cho 10.0.0.0/16, nên gói trả lời theo 0.0.0.0/0 sang NAT Gateway. BGP chỉ đưa route tới Transit Gateway, không tự điền vào route table của VPC.
 
 ## [aws-vpn-mtu] Ping được, web qua VPN cứ quay mãi
 
-Ứng dụng nội bộ vừa chuyển lên AWS. Từ trụ sở ping được server, mở port 443 được, nhưng trang chỉ hiện trắng rồi quay mãi.
+Ứng dụng nội bộ vừa chuyển lên AWS. Từ trụ sở ping được server, mở port 443 được, nhưng trang chỉ hiện trắng rồi quay mãi. Ping nhỏ qua được còn gói lớn thì không, đó là dấu hiệu quen thuộc của vấn đề MTU.
 
 ### Thử từ máy người dùng
 ```
@@ -648,11 +648,11 @@ aws-t2  up   BGP Established
 - [ ] Mở thêm port 80 trong Security Group
 - [ ] Nâng băng thông Internet của trụ sở
 
-> Gói lớn nhất qua được là 1418 + 28 = 1446 byte, nhưng server gửi 1460 byte data, tức gói 1500 byte, rồi phải gửi lại mãi. VPN của AWS không hỗ trợ Path MTU Discovery. Đặt MSS 1406 (1446 trừ 40) thì mọi gói TCP đều vừa.
+> Phép thử `ping -f` cho thấy gói lớn nhất qua được là 1418 + 28 = 1446 byte, vì 1419 thì timeout. Trong capture, server gửi 1460 byte data (tức gói 1500 byte) rồi phải gửi lại liên tục. Chỗ này hay nhầm: tunnel `up` và BGP `Established` chỉ nói rằng đường truyền sống, không nói gói to đi lọt. VPN của AWS không hỗ trợ Path MTU Discovery, nên đặt MSS 1406 (1446 trừ 40) để mọi gói TCP đều vừa.
 
 ## [cham-do-server] "Mạng chậm" mỗi sáng thứ Hai
 
-Phòng kinh doanh báo phần mềm bán hàng chậm vào sáng thứ Hai. Họ đề nghị mua thêm băng thông.
+Phòng kinh doanh báo phần mềm bán hàng chậm vào sáng thứ Hai và đề nghị mua thêm băng thông. Trước khi mua gì, bạn cần biết thời gian đang mất ở đâu.
 
 ### Đo bằng curl từ máy người dùng
 ```
@@ -677,4 +677,4 @@ retransmission              0
 - [ ] Bật QoS ưu tiên phần mềm bán hàng
 - [ ] Đổi DNS của phòng kinh doanh
 
-> Mạng chỉ mất 7 ms cho một vòng, không mất gói, uplink dùng chưa tới 20%. Từ lúc gửi request tới byte đầu tiên mất gần 7 giây, đó là thời gian server xử lý. Mua thêm băng thông không giúp gì.
+> Số đo curl cho thấy dns, tcp và tls đều nhanh, chỉ riêng `first` là 6.870 giây. Uplink dùng chưa tới 20%, không có lỗi CRC hay drop, và capture ghi một vòng mạng chỉ 7 ms, không retransmission. Từ lúc gửi request tới byte đầu tiên mất 6838 ms, đó là thời gian server xử lý. Mua thêm băng thông không giúp gì.

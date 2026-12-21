@@ -9,11 +9,13 @@ labs: pbr
 
 ## Khi nào cần PBR
 
-Routing thường chỉ nhìn **đích**. PBR nhìn thêm source, protocol, port, interface vào. Ví dụ: phòng kế toán đi ISP1, khách đi ISP2, backup đi đường rẻ.
+Routing bình thường chỉ nhìn **đích**: gói đi đâu thì tra bảng route theo địa chỉ đó. PBR (policy-based routing) cho bạn nhìn thêm source, protocol, port, interface vào. Ví dụ: phòng kế toán đi ISP1, khách đi ISP2, backup đi đường rẻ.
 
-Đừng dùng PBR khi static route giải quyết được. PBR nằm ngoài bảng route nên người sau xem `show ip route` sẽ không hiểu vì sao gói đi lối khác.
+Đừng dùng PBR khi static route giải quyết được. PBR nằm ngoài bảng route, nên người sau gõ `show ip route` sẽ không hiểu vì sao gói đi lối khác. Đó là kiểu cấu hình dễ làm người khác mất cả buổi dò lỗi.
 
 ## Cisco: route-map gắn vào interface vào
+
+Trên Cisco, PBR gồm ba mảnh ghép: ACL chọn traffic, route-map nói "traffic đó đi next-hop nào", và `ip policy` gắn route-map vào interface.
 
 ```
 ip access-list extended PBR-KETOAN
@@ -31,28 +33,34 @@ show route-map PBR
 show ip policy
 ```
 
-- Gắn ở interface gói **đi vào**.
-- Không khớp dòng nào, hoặc khớp route-map `deny`: đi theo routing bình thường, **không bị drop**.
-- Traffic do chính router sinh ra không bị ảnh hưởng. Muốn áp thì dùng `ip local policy route-map`.
-- Phải loại đích nội bộ ra trước. Thiếu dòng `deny` đầu tiên thì traffic nội bộ cũng bị đẩy ra ISP.
+Mấy điều cần nhớ khi đọc ví dụ trên:
+
+- Gắn ở interface gói **đi vào**, vì router quyết định đường đi ngay khi nhận gói.
+- Không khớp dòng nào, hoặc khớp route-map `deny`: gói đi theo routing bình thường, **không bị drop**. PBR không phải ACL lọc gói.
+- Traffic do chính router sinh ra không bị ảnh hưởng. Muốn áp thì dùng `ip local policy route-map`. Chỗ này hay nhầm: ping từ router để thử PBR sẽ vẫn đi đường cũ.
+- Phải loại đích nội bộ ra trước. Dòng `deny` đầu tiên trong ACL làm việc đó. Thiếu nó thì traffic nội bộ cũng bị đẩy ra ISP, và user sẽ báo không vào được file server.
 
 ## next-hop và default next-hop
 
-- `set ip next-hop`: PBR thắng, bỏ qua bảng route.
-- `set ip default next-hop`: có route cụ thể thì theo bảng route. Không có route cụ thể (chỉ còn default route) thì mới dùng PBR.
+Hai lệnh này nghe giống nhau nhưng khác ở chỗ ai thắng, PBR hay bảng route:
 
-Hỗ trợ tuỳ dòng máy. Hai ví dụ từ tài liệu Cisco:
+- `set ip next-hop`: PBR thắng, bỏ qua bảng route.
+- `set ip default next-hop`: nếu có route cụ thể thì theo bảng route. Chỉ khi không có route cụ thể (chỉ còn default route) thì mới dùng PBR.
+
+Không phải dòng máy nào cũng hỗ trợ đủ. Hai ví dụ từ tài liệu Cisco:
 
 - Catalyst 9500 (IOS XE 17.11, mục VRF-aware PBR) liệt kê `set ip default next-hop` trong phần hạn chế.
 - Catalyst 2960-X (15.2(6)E) không hỗ trợ `set default next-hop`, và không hỗ trợ **route-map** đánh dấu `deny`. Đây là `route-map ... deny`, khác với dòng `deny` trong ACL như ví dụ trên.
 
-Tra tài liệu đúng model và đúng bản IOS trước khi làm.
+Vì vậy hãy tra tài liệu đúng model và đúng bản IOS trước khi làm.
 
 Nguồn: [Cisco: VRF-aware PBR trên Catalyst 9500](https://www.cisco.com/c/en/us/td/docs/switches/lan/catalyst9500/software/release/17-11/configuration_guide/rtng/b_1711_rtng_9500_cg/configuring_vrf_aware_pbr.html), [Cisco: PBR trên Catalyst 2960-X](https://www.cisco.com/c/en/us/td/docs/switches/lan/catalyst2960x/software/15_2_6_e/configuration_guide/b_1526e_consolidated_2960x_cg/b_1526e_consolidated_2960x_cg_chapter_01010000.html)
 
-Next-hop chết mà router vẫn đẩy gói vào: dùng `set ip next-hop verify-availability` kèm track.
+Một rủi ro nữa: next-hop chết mà router vẫn đẩy gói vào. Lúc đó dùng `set ip next-hop verify-availability` kèm track.
 
 ## FortiGate: thứ tự tra đường
+
+FortiGate có nhiều "người" cùng có quyền chọn đường, nên phải biết ai được hỏi trước. Thứ tự là:
 
 1. Policy route
 2. ISDB route
@@ -62,6 +70,8 @@ Next-hop chết mà router vẫn đẩy gói vào: dùng `set ip next-hop verify
 Ba loại đầu đều hiện trong `diagnose firewall proute list`. Khớp loại đứng trước thì không xét loại sau.
 
 [[hinh:pbr-hai-wan]]
+
+Ví dụ dưới đây gồm hai dòng. Dòng 1 loại traffic nội bộ ra khỏi PBR. Dòng 2 đẩy phần còn lại của LAN ra wan2.
 
 ```
 config router policy
@@ -80,12 +90,15 @@ config router policy
 end
 ```
 
-- **Stop policy routing** (`deny` trong CLI) không chặn gói, chỉ trả gói về routing table. Theo lưu đồ của Fortinet, gói cũng bỏ qua luôn các SD-WAN rule (SD-WAN 7.0 Study Guide, tr. 108).
-- Bỏ trống gateway hoặc interface ra thì FortiGate phải tìm route phù hợp trong bảng. Không có thì policy route coi như không khớp.
+Chỗ này hay nhầm: **Stop policy routing** (`deny` trong CLI) không chặn gói. Nó chỉ trả gói về routing table. Theo lưu đồ của Fortinet, gói cũng bỏ qua luôn các SD-WAN rule (SD-WAN 7.0 Study Guide, tr. 108).
+
+Nếu bạn bỏ trống gateway hoặc interface ra, FortiGate phải tìm route phù hợp trong bảng. Không có route thì policy route coi như không khớp.
 
 ## Ba thứ hay quên sau khi đổi đường
 
-1. **Firewall policy** cho cặp interface mới (lan → wan2). PBR chọn đường, không cấp quyền.
+PBR chỉ chọn đường, không cấp quyền và không đổi địa chỉ. Vì vậy sau khi đẩy traffic sang đường mới, bạn kiểm tra ba thứ:
+
+1. **Firewall policy** cho cặp interface mới (lan → wan2). Thiếu thì gói bị implicit deny.
 2. **NAT** trên policy mới.
 3. **Chiều về**: gói trả lời có đi đúng đường không, tránh asymmetric routing.
 
@@ -96,14 +109,14 @@ end
 - [ ] Interface gói đi ra
 - [ ] Loopback
 - [ ] Interface nào cũng được
-> Quyết định đường đi diễn ra khi gói vào router.
+> Router quyết định đường đi ngay khi gói vào, nên `ip policy` gắn ở interface vào.
 
 ### Gói không khớp dòng nào trong route-map của PBR. Điều gì xảy ra?
 - [x] Đi theo routing table bình thường
 - [ ] Bị drop
 - [ ] Bị gửi lại nguồn
 - [ ] Đi theo next-hop cuối cùng
-> Không khớp PBR không có nghĩa là bị chặn như ACL lọc gói.
+> PBR không phải ACL lọc gói. Không khớp thì gói chỉ quay về routing bình thường, không bị chặn.
 
 ### Thứ tự tra đường đúng trên FortiGate?
 - [x] Policy route → ISDB → SD-WAN rule → FIB
@@ -117,28 +130,28 @@ end
 - [ ] OSPF area
 - [ ] Serial number HA
 - [ ] Native VLAN
-> PBR chỉ chọn đường. Thiếu policy thì bị implicit deny.
+> PBR chỉ chọn đường, không cấp quyền. Thiếu firewall policy cho lan → wan2 thì gói bị implicit deny.
 
 ### "Stop policy routing" trên FortiGate làm gì?
 - [x] Bỏ qua các policy route còn lại, quay về routing table
 - [ ] Drop gói
 - [ ] Tắt toàn bộ policy route
 - [ ] Chặn interface
-> Dùng để loại traffic nội bộ khỏi các dòng PBR bên dưới.
+> Nó dùng để loại traffic nội bộ khỏi các dòng PBR bên dưới. Gói không bị drop, chỉ quay về routing table.
 
 ### Đích có route cụ thể vẫn theo bảng route, phần còn lại đi next-hop riêng. Dùng lệnh nào (nếu máy hỗ trợ)?
 - [x] set ip default next-hop
 - [ ] set ip next-hop
 - [ ] set interface Null0
 - [ ] set metric
-> default next-hop chỉ có tác dụng khi không có route cụ thể.
+> default next-hop chỉ có tác dụng khi không có route cụ thể, còn `set ip next-hop` thì luôn thắng bảng route.
 
 ### Ping từ chính router để kiểm tra PBR nhưng gói vẫn đi đường cũ. Vì sao?
 - [x] ip policy không áp cho gói do router sinh ra
 - [ ] PBR cần reload
 - [ ] ICMP không hỗ trợ PBR
 - [ ] Thiếu OSPF
-> Cần ip local policy, hoặc ping từ một máy thật trong LAN.
+> Muốn áp cho gói do router sinh ra thì cần ip local policy. Cách dễ hơn là ping từ một máy thật trong LAN.
 
 ### Bật PBR xong, user không vào được file server nội bộ. Lỗi điển hình?
 - [x] Traffic nội bộ cũng bị đẩy ra ISP

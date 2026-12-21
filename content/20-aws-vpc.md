@@ -9,7 +9,7 @@ labs:
 
 ## Những thứ đã biết, tên gọi mới
 
-Cloud không đổi cách mạng hoạt động. Bạn vẫn có subnet, route và firewall, chỉ khác là không có dây và không có switch để cấu hình.
+Cloud không đổi cách mạng hoạt động. Bạn vẫn có subnet, route và firewall, chỉ khác là không có dây và không có switch để cấu hình. Bảng dưới đây dịch từ thứ bạn đã quen sang tên gọi trên AWS:
 
 | Ở on-prem | Trên AWS | Khác ở đâu |
 |---|---|---|
@@ -21,17 +21,22 @@ Cloud không đổi cách mạng hoạt động. Bạn vẫn có subnet, route v
 | ACL trên interface | **Network ACL** | Stateless, gắn vào subnet |
 | DHCP, DNS nội bộ | Có sẵn trong VPC | Máy tự nhận IP, DNS nằm ở địa chỉ gốc của VPC cộng 2 |
 
-Hai điểm người quen mạng truyền thống hay vấp:
+Có hai điểm người quen mạng truyền thống hay vấp.
 
-- **Không có broadcast.** Những thứ dựa vào broadcast hay gratuitous ARP để chuyển IP (như cặp HA tự làm) không chạy nguyên xi trên VPC.
-- **AZ là đơn vị hỏng.** Dự phòng nghĩa là có mặt ở ít nhất hai AZ, tức là ít nhất hai subnet cho mỗi lớp.
+Thứ nhất, **không có broadcast**. Những thứ dựa vào broadcast hay gratuitous ARP để chuyển IP (như cặp HA tự làm) không chạy nguyên xi trên VPC.
+
+Thứ hai, **AZ là đơn vị hỏng**. Một AZ có thể chết cả cụm, nên dự phòng nghĩa là có mặt ở ít nhất hai AZ, tức là ít nhất hai subnet cho mỗi lớp.
 
 ## Chia IP cho VPC
 
+Chọn dải IP cho VPC là quyết định khó sửa nhất, nên làm đúng ngay từ đầu.
+
 - Dải IPv4 của VPC từ **/16 tới /28**, subnet cũng vậy. Nên dùng dải private RFC 1918.
-- Mỗi subnet AWS giữ lại **5 địa chỉ**. Với `10.0.1.0/24`: `.0` là network, `.1` là router của VPC, `.2` dành cho DNS, `.3` để dành, `.255` là broadcast (dù VPC không hỗ trợ broadcast). Còn dùng được 251.
-- Subnet /28 vì vậy chỉ còn 11 địa chỉ. Load balancer và một số dịch vụ khác cũng ăn IP trong subnet, nên đừng chia sát quá.
 - Dải đã tạo **không nới rộng hay thu hẹp được**. Chỉ có thể gắn thêm dải phụ, và AWS giới hạn dải nào gắn được: VPC dùng 10.x thì không thêm được 172.16.0.0/12 hay 192.168.0.0/16.
+
+Mỗi subnet AWS giữ lại **5 địa chỉ**. Ví dụ với `10.0.1.0/24`: `.0` là network, `.1` là router của VPC, `.2` dành cho DNS, `.3` để dành, `.255` là broadcast (dù VPC không hỗ trợ broadcast). Còn dùng được 251.
+
+Chỗ này hay nhầm khi tính subnet nhỏ. Ở on-prem bạn chỉ trừ 2 địa chỉ, nhưng trên AWS trừ 5. Subnet /28 vì vậy chỉ còn 11 địa chỉ, không phải 14. Load balancer và một số dịch vụ khác cũng ăn IP trong subnet, nên đừng chia sát quá.
 
 > Quan trọng nhất với hybrid: dải IP của VPC không được trùng với trụ sở, chi nhánh và các VPC khác. Trùng rồi thì chỉ còn cách NAT hoặc dựng lại. Xin dải từ người quản lý IP của công ty trước khi bấm Create VPC.
 
@@ -39,7 +44,7 @@ Nguồn: [AWS: VPC CIDR blocks](https://docs.aws.amazon.com/vpc/latest/userguide
 
 ## Public hay private là do route table
 
-Subnet không có công tắc "public". Nó là public khi route table gắn với nó có dòng `0.0.0.0/0` trỏ tới Internet Gateway.
+Subnet không có công tắc "public". Nó là public khi route table gắn với nó có dòng `0.0.0.0/0` trỏ tới Internet Gateway. Tên subnet có đặt chữ "public" hay không cũng không thay đổi gì.
 
 ```
 Route table của public subnet          Route table của private subnet
@@ -47,9 +52,11 @@ Route table của public subnet          Route table của private subnet
 0.0.0.0/0     igw-xxxx                 0.0.0.0/0     nat-xxxx
 ```
 
+Cách đọc hai bảng trên:
+
 - Dòng **local** luôn có sẵn, cho mọi subnet trong VPC nói chuyện với nhau.
-- Mỗi subnet gắn với đúng một route table. Không gắn gì thì nó dùng **main route table**. Đây là chỗ hay nhầm: sửa một route table mà subnet không dùng tới.
-- Chọn route theo **longest prefix match**, như router. Cùng prefix thì static thắng route học được (propagated). Một ngoại lệ: route học được dù cụ thể hơn cũng không thắng được route `local` của VPC.
+- Mỗi subnet gắn với đúng một route table. Không gắn gì thì nó dùng **main route table**. Chỗ này hay nhầm: bạn sửa một route table mà subnet không hề dùng tới, rồi thắc mắc vì sao không có tác dụng.
+- Route được chọn theo **longest prefix match**, như router bình thường. Cùng prefix thì static thắng route học được (propagated). Có một ngoại lệ: route học được dù cụ thể hơn cũng không thắng được route `local` của VPC.
 
 Để một EC2 ra Internet bằng IPv4 cần **đủ ba thứ**: Internet Gateway đã gắn vào VPC, route `0.0.0.0/0` tới nó, và public IP hoặc Elastic IP trên máy. Thiếu một là không ra được.
 
@@ -59,7 +66,7 @@ Nguồn: [AWS: Subnet route tables](https://docs.aws.amazon.com/vpc/latest/userg
 
 ## NAT Gateway: cho ra, không cho vào
 
-NAT Gateway làm PAT cho private subnet, giống policy có NAT trên FortiGate. Những điều cần nhớ:
+Máy ở private subnet không có public IP, nên cần ai đó đổi địa chỉ hộ khi chúng ra Internet. Đó là việc của NAT Gateway: nó làm PAT cho private subnet, giống policy có NAT trên FortiGate. Những điều cần nhớ:
 
 - NAT Gateway public loại **zonal** phải nằm ở **public subnet** và có Elastic IP. Đặt nhầm vào private subnet thì chính nó cũng không ra được Internet.
 - Loại zonal nằm trong một AZ. AWS khuyên mỗi AZ một cái, private subnet của AZ nào dùng cái của AZ đó.
@@ -73,7 +80,7 @@ Nguồn: [AWS: NAT gateway basics](https://docs.aws.amazon.com/vpc/latest/usergu
 
 ## VPC endpoint: tới dịch vụ AWS không qua Internet
 
-Private subnet đọc file trên S3 mà đi qua NAT Gateway thì trả phí từng GB. Có đường khác:
+Vấn đề: private subnet đọc file trên S3 mà đi qua NAT Gateway thì bạn trả phí từng GB. VPC endpoint là đường khác, đi thẳng từ VPC tới dịch vụ AWS. Có hai loại:
 
 | | Gateway endpoint | Interface endpoint |
 |---|---|---|
